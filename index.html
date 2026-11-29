@@ -582,6 +582,14 @@
       };
 
       var state = loadAppState();
+      window.__waynmarGetState = function () { return state; };
+      window.__waynmarGetUser = function () { return (typeof currentUser === "function") ? currentUser() : null; };
+      window.__waynmarSaveState = function () { if (typeof saveAppState === "function") saveAppState(); };
+      window.__waynmarRenderTab = function () { if (typeof renderCurrentTab === "function") renderCurrentTab(); };
+      window.__waynmarGetState = function () { return state; };
+      window.__waynmarSetState = function (next) { state = next; };
+      window.__waynmarSaveState = function () { if (typeof saveAppState === "function") saveAppState(); };
+      window.__waynmarRenderTab = function () { if (typeof renderCurrentTab === "function") renderCurrentTab(); };
       var currentUserId = sessionStorage.getItem('waynmar_uid') || '';
       var activeTab = 'clock';
       var pinBuffer = '';
@@ -860,6 +868,16 @@
         manualLoadCounterActive = false;
         syncSelectedClockContext();
         enterMainApp();
+  setTimeout(function(){
+    try{
+      if(window.WaynmarNative){
+        window.WaynmarNative.init(function(){});
+        window.WaynmarNative.scheduleDailyReminders(6,30,17,30);
+        var activeSh=(typeof state!=="undefined"&&state.activeShifts&&typeof currentUserId!=="undefined")?state.activeShifts[currentUserId]:null;
+        if(activeSh&&activeSh.clockInAt){window.WaynmarNative.startShiftTimer(activeSh.clockInAt);}
+      }
+    }catch(_){}
+  },1200);
         toast('Signed in as ' + match.name);
       }
 
@@ -1086,7 +1104,7 @@
               '<button type="button" data-action="toggle-torch" id="btn-torch" class="ind-btn" style="padding:9px;background:#161B22;color:#FFCD11;border-color:#FFCD11;font-size:11px;">🔦 TORCH / LIGHT</button>' +
               '<label class="ind-btn" style="padding:9px;background:#0099B8;color:#FFFFFF;font-size:11px;text-align:center;display:flex;align-items:center;justify-content:center;cursor:pointer;">' +
                 '📷 PHOTO CAPTURE' +
-                '<input type="file" accept="image/*" capture="environment" data-change="scan-photo-file" style="display:none;" />' +
+                '<input type="file" accept="*/*" capture="environment" data-change="scan-photo-file" style="display:none;" />' +
               '</label>' +
             '</div>' +
 
@@ -1893,9 +1911,9 @@
                 '<button type="button" data-action="open-visionlink-hub" class="ind-btn" style="padding:4px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">SYNC FEED</button>' +
               '</div>' +
               '<div class="font-mono" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;">' +
-                '<div>Fuel Level: <strong style="color:#FFCD11;">' + Number(vl.fuelPct || 0) + '%</strong></div>' +
-                '<div>DEF / AdBlue: <strong style="color:#0099B8;">' + Number(vl.defPct || 0) + '%</strong></div>' +
-                '<div>Working Hrs: <strong>' + Number(vl.workingHours || 0).toFixed(1) + 'h</strong></div>' +
+                '<div>Fuel Level: <strong style="color:#FFCD11;">' + (vl.fuelPct === null ? 'Not reporting' : (Number(vl.fuelPct || 0) + '%')) + '</strong></div>' +
+                (vl.defReported === true && vl.defPct != null && Number(vl.defPct) > 0 ? '<div>DEF / AdBlue: <strong style="color:#0099B8;">' + Number(vl.defPct) + '%</strong></div>' : '') +
+                '<div>Working Hrs: <strong>' + (vl.workingHours === null ? 'Not reporting' : (Number(vl.workingHours || 0).toFixed(1) + 'h')) + '</strong></div>' +
                 '<div>Idle Hrs: <strong>' + Number(vl.idleHours || 0).toFixed(1) + 'h</strong></div>' +
                 '<div>Battery: <strong>' + Number(vl.batteryVolts || 24.5).toFixed(1) + 'V</strong></div>' +
                 '<div>Last Ping: <strong>' + esc(vl.updatedAt ? formatExactTimeOnly(vl.updatedAt) : '—') + '</strong></div>' +
@@ -2239,7 +2257,7 @@
                 '<button type="submit" class="ind-btn" style="flex:1;padding:10px;background:#0099B8;color:#FFFFFF;font-size:11px;">IMPORT &amp; UPDATE FLEET TELEMETRY</button>' +
                 '<label class="ind-btn" style="padding:10px 12px;background:#FFFFFF;color:#0D1014;font-size:10px;display:flex;align-items:center;cursor:pointer;">' +
                   'UPLOAD FILE' +
-                  '<input type="file" accept=".json,.csv,.txt" data-change="vl-upload-file" style="display:none;" />' +
+                  '<input type="file" accept="*/*" data-change="vl-upload-file" style="display:none;" />' +
                 '</label>' +
               '</div>' +
             '</form>' +
@@ -2834,6 +2852,7 @@
             '</div>' +
             '<div style="padding:10px 12px;background:#FFFBEB;display:flex;flex-direction:column;gap:7px;">' +
               serviceDueMachines.map(function (sm) {
+      if(window.WaynmarNative){window.WaynmarNative.notifyServiceDueOnce((sm.id||sm.fleetNo||sm.name),(sm.name||sm.fleetNo||sm.model||"Machine"),"Scheduled service due",(sm.nextServiceHours||sm.serviceDueHours||sm.serviceInterval||"due"));}
                 var uUnit = sm.unitType || 'hrs';
                 var nextDue = Number(sm.nextServiceDue || (Number(sm.lastServiceSmu || 0) + Number(sm.serviceInterval || 250)));
                 var overBy = Math.max(0, Number(sm.smuHours || 0) - nextDue);
@@ -2891,7 +2910,7 @@
             var cardStyle = isUrgent
               ? 'padding:11px 12px;display:flex;flex-direction:column;gap:8px;background:#FEF2F2;border:2px solid #DC2626;border-left:6px solid #DC2626;'
               : (svcDue
-                  ? 'padding:11px 12px;display:flex;flex-direction:column;gap:8px;background:#FFFBEB;border:1.5px solid #D97706;border-left:5px solid #D97706;'
+                  ? 'padding:11px 12px;display:flex;flex-direction:column;gap:8px;background:#F0F9FF;border:1.5px solid #0284C7;border-left:5px solid #0284C7;'
                   : 'padding:11px 12px;display:flex;flex-direction:column;gap:8px;');
 
             var openTodos = state.todos.filter(function (t) { return !t.done && t.machineId === m.id; });
@@ -2925,8 +2944,8 @@
                       '<button type="button" data-action="open-visionlink-hub" class="ind-btn" style="padding:3px 8px;background:#0099B8;color:#FFFFFF;font-size:9px;">SYNC</button>' +
                     '</div>' +
                     '<div class="font-mono" style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px;font-size:11px;">' +
-                      '<div>Fuel: <strong>' + Number(vl.fuelPct || 0) + '%</strong> • DEF: <strong>' + Number(vl.defPct || 0) + '%</strong></div>' +
-                      '<div>Work/Idle: <strong>' + Number(vl.workingHours || 0).toFixed(0) + 'h / ' + Number(vl.idleHours || 0).toFixed(0) + 'h</strong></div>' +
+                      '<div>Fuel: <strong>' + (vl.fuelPct === null ? 'Not reporting' : (Number(vl.fuelPct || 0) + '%')) + '</strong>' + (vl.defReported === true && vl.defPct != null && Number(vl.defPct) > 0 ? ' • DEF: <strong>' + Number(vl.defPct) + '%</strong>' : '') + '</div>' +
+                      '<div>Work/Idle: <strong>' + (vl.workingHours === null ? 'Not reporting' : (Number(vl.workingHours || 0).toFixed(0) + 'h / ' + Number(vl.idleHours || 0).toFixed(0) + 'h')) + '</strong></div>' +
                     '</div>' +
                     '<div class="font-mono" style="margin-top:4px;font-size:11px;color:#CBD5E1;">GPS: ' + esc(vl.location || 'N/A') + ' • Batt: ' + Number(vl.batteryVolts || 24.5).toFixed(1) + 'V</div>' +
                   '</div>'
@@ -3579,7 +3598,7 @@
 
               '<div class="ind-subcard" style="padding:10px;">' +
                 '<div style="font-weight:700;margin-bottom:5px;">UPLOAD RAW LOGO IMAGE (UNALTERED)</div>' +
-                '<input type="file" accept="image/*" data-change="upload-logo" style="font-size:12px;" />' +
+                '<input type="file" accept="*/*" data-change="upload-logo" style="font-size:12px;" />' +
               '</div>' +
 
               '<form data-form="save-firebase" class="ind-subcard" style="padding:10px;display:flex;flex-direction:column;gap:7px;">' +
@@ -5271,7 +5290,7 @@
             '<div class="ind-subcard" style="padding:10px;">' +
               '<strong>Android (Chrome):</strong><br/>' +
               '1. Make sure you opened the live <span class="font-mono">https://...</span> link in Chrome (not an in-app viewer).<br/>' +
-              '2. Tap Chrome\'s <strong>⋮ menu</strong> (top right) → tap <strong>Add to Home screen</strong> → <strong>Install</strong>.' +
+      '2. Tap Chrome\x27s <strong>menu</strong> (top right) → tap <strong>Add to Home screen</strong> → <strong>Install</strong>.' + +
             '</div>' +
             '<div class="ind-subcard" style="padding:10px;">' +
               '<strong>iPhone / iPad (Safari):</strong><br/>' +
@@ -5304,5 +5323,890 @@
       }
     })();
   </script>
+
+
+<script>
+window.importVisionLinkCsvText = function(csvText) {
+  try {
+    var lines = String(csvText || "").split(/\r?\n/).filter(function(l){ return l.trim() !== ""; });
+    var parseRow = function(line) {
+      var out = [], cur = "", inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (ch === '"') { inQ = !inQ; }
+        else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ""; }
+        else { cur += ch; }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    var headerIdx = lines.findIndex(function(l){
+      var low = l.toLowerCase();
+      return low.includes("asset serial number") || low.includes("runtime (hours)") || low.includes("model");
+    });
+    if (headerIdx === -1) { alert("Could not find Fleet Usage header row in CSV."); return 0; }
+
+    var headers = parseRow(lines[headerIdx]).map(function(x){ return x.replace(/^"+|"+$/g, "").trim().toLowerCase(); });
+    var serialIdx = headers.findIndex(function(x){ return x.includes("serial") || x.includes("vin") || x.includes("pin"); });
+    var assetIdIdx = headers.findIndex(function(x){ return x.includes("asset id"); });
+    var modelIdx = headers.findIndex(function(x){ return x === "model"; });
+    var makeIdx = headers.findIndex(function(x){ return x.includes("make"); });
+    var runtimeIdx = headers.findIndex(function(x){ return x.includes("runtime (hours)"); });
+    var workIdx = headers.findIndex(function(x){ return x.includes("total working time (hours)"); });
+    var idleIdx = headers.findIndex(function(x){ return x.includes("idle time (hours)"); });
+    var distIdx = headers.findIndex(function(x){ return x.includes("distance traveled"); });
+
+    var records = [];
+    for (var r = headerIdx + 1; r < lines.length; r++) {
+      var cols = parseRow(lines[r]).map(function(c){ return String(c || "").replace(/^"+|"+$/g, "").trim(); });
+      if (!cols.length || cols.join(" ").toLowerCase().includes("total")) continue;
+      var serial = serialIdx !== -1 ? cols[serialIdx].toUpperCase() : "";
+      var assetId = assetIdIdx !== -1 ? cols[assetIdIdx].toUpperCase() : "";
+      var model = modelIdx !== -1 ? cols[modelIdx].toUpperCase() : "";
+      var make = makeIdx !== -1 ? cols[makeIdx].toUpperCase() : "";
+      if ((!serial || serial === "-") && (!model || model === "-")) continue;
+
+      records.push({
+        serial: serial && serial !== "-" ? serial : "",
+        assetId: assetId && assetId !== "-" ? assetId : "",
+        model: model,
+        make: make,
+        runtimeHours: runtimeIdx !== -1 ? parseFloat(cols[runtimeIdx].replace(/[^0-9.]/g, "")) : NaN,
+        workingHours: workIdx !== -1 ? parseFloat(cols[workIdx].replace(/[^0-9.]/g, "")) : NaN,
+        idleHours: idleIdx !== -1 ? parseFloat(cols[idleIdx].replace(/[^0-9.]/g, "")) : NaN,
+        distanceKm: distIdx !== -1 ? parseFloat(cols[distIdx].replace(/[^0-9.]/g, "")) : NaN
+      });
+    }
+
+    var collectMachineTargets = function() {
+      var found = [];
+      var seen = new Set();
+      var addItem = function(m) {
+        if (!m || typeof m !== "object" || seen.has(m)) return;
+        var hasMachineShape = ("serial" in m || "serialNumber" in m || "vin" in m || "assetSerial" in m || "model" in m || "fleetNo" in m || "hours" in m || "currentHours" in m || "smu" in m);
+        if (hasMachineShape) {
+          seen.add(m);
+          found.push(m);
+        }
+      };
+      var scanContainer = function(obj, depth) {
+        if (!obj || typeof obj !== "object" || depth > 3) return;
+        if (Array.isArray(obj)) {
+          for (var i = 0; i < obj.length; i++) addItem(obj[i]);
+          return;
+        }
+        var keys = Object.keys(obj);
+        for (var k = 0; k < keys.length; k++) {
+          var key = keys[k];
+          if (/machine|fleet|asset|vehicle|equip|unit|visionlink/i.test(key)) {
+            var val = obj[key];
+            if (Array.isArray(val)) val.forEach(addItem);
+            else if (val && typeof val === "object") Object.values(val).forEach(addItem);
+          }
+        }
+      };
+
+      if (typeof state !== "undefined") scanContainer(state, 0);
+      Object.keys(window).forEach(function(wk) {
+        if (/state|app|fleet|machine|asset|vision/i.test(wk)) {
+          try { scanContainer(window[wk], 0); } catch (_) {}
+        }
+      });
+      return found;
+    };
+
+    var targetsList = collectMachineTargets();
+    var matched = 0;
+    var debugInfo = [];
+
+    records.forEach(function(rec) {
+      var hits = targetsList.filter(function(m) {
+        var ms = String(m.serial || m.serialNumber || m.vin || m.assetSerial || m.serialNo || "").trim().toUpperCase();
+        var mm = String(m.model || m.name || m.fleetNo || m.assetId || m.id || "").trim().toUpperCase();
+        var serialMatch = rec.serial && ms && (ms.includes(rec.serial) || rec.serial.includes(ms));
+        var modelMatch = rec.model && mm && (mm.includes(rec.model) || rec.model.includes(mm));
+        return serialMatch || modelMatch;
+      });
+
+      if (hits.length > 0) {
+        hits.forEach(function(m) {
+          if (!isNaN(rec.runtimeHours)) {
+            m.visionLinkRuntimeHours = rec.runtimeHours;
+            m.lastRuntimeHours = rec.runtimeHours;
+          }
+          if (!isNaN(rec.workingHours)) {
+            m.visionLinkWorkingHours = rec.workingHours;
+          }
+          if (!isNaN(rec.idleHours)) {
+            m.visionLinkIdleHours = rec.idleHours;
+          }
+          if (!isNaN(rec.distanceKm)) {
+            m.visionLinkKm = rec.distanceKm;
+          }
+          if (rec.serial && !m.serial) m.serial = rec.serial;
+          m.visionLinkSyncedAt = new Date().toISOString();
+        });
+        matched++;
+      } else {
+        debugInfo.push((rec.serial || "no-serial") + " / " + (rec.model || "no-model"));
+      }
+    });
+
+    if (matched > 0) {
+      if (typeof saveState === "function") saveState();
+      if (typeof persistState === "function") persistState();
+      if (typeof render === "function") render();
+      if (typeof renderAll === "function") renderAll();
+    }
+
+    var msg = "VisionLink Fleet Usage CSV: Matched " + matched + " of " + records.length + " asset(s).";
+    if (matched === 0) {
+      msg += "\nCSV assets: " + debugInfo.join(", ") + "\nApp objects found: " + targetsList.length;
+    }
+    alert(msg);
+    return matched;
+  } catch (err) {
+    alert("CSV Import Error: " + err.message);
+    return 0;
+  }
+};
+</script>
+
+<script>(function(){
+window.__vlKeys=function(){var k=[];for(var i=0;i<localStorage.length;i++)k.push(localStorage.key(i));return k.join(",");};
+window.importVisionLinkCsvText=function(txt){
+  try{
+    var lines=String(txt||"").replace(/^﻿/,"").split(/\r?\n/).filter(function(l){return l.trim()!=="";});
+    var hIdx=lines.findIndex(function(l){return /serial|model|runtime/i.test(l);});
+    if(hIdx===-1){alert("No header row found");return 0;}
+    var split=function(s){var a=[],c="",q=false;for(var i=0;i<s.length;i++){var ch=s.charAt(i);if(ch==='"')q=!q;else if(ch===","&&!q){a.push(c.trim());c="";}else c+=ch;}a.push(c.trim());return a;};
+    var hdr=split(lines[hIdx]).map(function(h){return h.replace(/^"+|"+$/g,"").toLowerCase();});
+    var sI=hdr.findIndex(function(h){return h.indexOf("serial")!==-1;});
+    var mI=hdr.findIndex(function(h){return h==="model";});
+    var rI=hdr.findIndex(function(h){return h.indexOf("runtime")!==-1;});
+    var wI=hdr.findIndex(function(h){return h.indexOf("working time")!==-1;});
+    var dI=hdr.findIndex(function(h){return h.indexOf("distance")!==-1;});
+    var rows=[];
+    for(var r=hIdx+1;r<lines.length;r++){
+      var cols=split(lines[r]).map(function(c){return c.replace(/^"+|"+$/g,"").trim();});
+      if(!cols.length||cols.join(" ").toLowerCase().indexOf("total")!==-1)continue;
+      var ser=sI!==-1?cols[sI].toUpperCase():"";
+      var mod=mI!==-1?cols[mI].toUpperCase():"";
+      if((!ser||ser==="-")&&(!mod||mod==="-"))continue;
+      rows.push({ser:ser!=="-"?ser:"",mod:mod!=="-"?mod:"",rt:rI!==-1?parseFloat(cols[rI].replace(/[^0-9.]/g,"")):NaN,wt:wI!==-1?parseFloat(cols[wI].replace(/[^0-9.]/g,"")):NaN,km:dI!==-1?parseFloat(cols[dI].replace(/[^0-9.]/g,"")):NaN});
+    }
+    var objs=[],seen=[];
+    var walk=function(o,d){if(!o||typeof o!=="object"||d>4||seen.indexOf(o)!==-1)return;seen.push(o);if(Array.isArray(o)){for(var i=0;i<o.length;i++)walk(o[i],d+1);return;}objs.push(o);Object.keys(o).forEach(function(k){try{walk(o[k],d+1);}catch(_){}});};
+    if(typeof state!=="undefined")walk(state,0);
+    Object.keys(window).forEach(function(k){if(/^(webkit|chrome|capacitor|cordova|location|navigator|history|document|window|parent|top|frames|self)$/i.test(k))return;try{walk(window[k],0);}catch(_){}});
+    var matched=0;
+    rows.forEach(function(rec){
+      var hits=objs.filter(function(o){var j="";try{j=JSON.stringify(o).toUpperCase();}catch(_){return false;}return(rec.ser&&j.indexOf(rec.ser)!==-1)||(rec.mod&&j.indexOf(rec.mod)!==-1);});
+      if(hits.length){hits.forEach(function(o){if(!isNaN(rec.rt))o.visionLinkRuntimeHours=rec.rt;if(!isNaN(rec.wt))o.visionLinkWorkingHours=rec.wt;if(!isNaN(rec.km))o.visionLinkKm=rec.km;o.visionLinkSyncedAt=new Date().toISOString();});matched++;}
+    });
+    alert("Matched "+matched+" of "+rows.length+" | Storage keys: "+window.__vlKeys());
+    return matched;
+  }catch(e){alert("CSV error: "+e.message);return 0;}
+};
+})();</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- WAYNMAR_WHITE_FIX_START -->
+<script>(function(){
+if (window.__wmWhiteFix) return;
+window.__wmWhiteFix = true;
+function renderCrash(label, msg, line){
+  try {
+    var mount = document.body || document.documentElement;
+    if (!mount) return;
+    var box = document.getElementById("wm-crash-overlay");
+    if (!box){
+      box = document.createElement("div");
+      box.id = "wm-crash-overlay";
+      box.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:45vh;overflow:auto;z-index:2147483647;background:#450a0a;color:#fecaca;border-top:2px solid #ef4444;padding:10px;font-family:monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;";
+      mount.appendChild(box);
+    }
+    var entry = "[" + label + (line ? " L" + line : "") + "] " + msg;
+    if (box.textContent.indexOf(entry) === -1) {
+      box.textContent = box.textContent ? (box.textContent + "\n" + entry) : entry;
+    }
+  } catch (_) {}
+}
+window.addEventListener("error", function(e){
+  renderCrash("ERR", (e && e.message) || "Script error", e && e.lineno);
+});
+window.addEventListener("unhandledrejection", function(e){
+  var r = e && e.reason ? (e.reason.stack || e.reason.message || String(e.reason)) : "Unhandled promise";
+  renderCrash("PROMISE", r, 0);
+});
+setTimeout(function(){
+  try {
+    var txt = document.body && document.body.innerText ? document.body.innerText.replace(/\s+/g, " ").trim() : "";
+    if (!txt || txt === "INITIALISING FLEET TELEMETRY...") {
+      renderCrash("BOOT", "App did not mount UI. Body text: " + (txt || "[empty]"), 0);
+    }
+  } catch (_) {}
+}, 2500);
+})();</script>
+<!-- WAYNMAR_WHITE_FIX_END -->
+<!-- WAYNMAR_VL_LIVE_HOOK_START -->
+<script>
+(function(){
+  if (window.__waynmarVlLiveBound) return;
+  window.__waynmarVlLiveBound = true;
+  var KEY = "waynmar_vl_primary_capture_v1";
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
+  function syncToState(list){
+    if (!Array.isArray(list) || !list.length) return;
+    window.__vlStagedAssets = list;
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch(_){}
+    try {
+      if (typeof state === "object" && state && Array.isArray(state.machines)) {
+        var map = {};
+        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
+        state.machines.forEach(function(m){
+          if (!m) return;
+          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
+          for (var i = 0; i < ids.length; i++){
+            var hit = map[ids[i]];
+            if (hit){
+              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
+              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
+              if (hit.location) m.location = hit.location;
+              break;
+            }
+          }
+        });
+        if (typeof saveAppState === "function") saveAppState();
+        if (typeof renderAll === "function") renderAll();
+      }
+    } catch(_){}
+  }
+  window.openVisionLinkLiveCapture = async function(){
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) return;
+    if (typeof pl.addListener === "function") {
+      pl.addListener("visionlinkFeedCaptured", function(ev){
+        var payload = ev && ev.payload;
+        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
+        if (Array.isArray(payload)) syncToState(payload);
+      });
+    }
+    if (typeof pl.openPortal === "function") {
+      var res = await pl.openPortal({ url: "https://vl.cat.com" });
+      var pRes = res && res.payload;
+      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
+      if (Array.isArray(pRes)) syncToState(pRes);
+    }
+  };
+})();
+</script>
+<!-- WAYNMAR_VL_LIVE_HOOK_END -->
+<!-- WAYNMAR_VL_UNSTICK_START -->
+<script>
+(function(){
+  if (window.__waynmarUnstickReady) return;
+  window.__waynmarUnstickReady = true;
+
+  var VL_KEY = "waynmar_vl_primary_capture_v1";
+  var vlBound = false;
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+
+  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
+
+  function syncToState(list){
+    if (!Array.isArray(list) || !list.length) return;
+    window.__vlStagedAssets = list;
+    try { localStorage.setItem(VL_KEY, JSON.stringify(list)); } catch(_){}
+    try {
+      if (typeof state === "object" && state && Array.isArray(state.machines)) {
+        var map = {};
+        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
+        state.machines.forEach(function(m){
+          if (!m) return;
+          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
+          for (var i = 0; i < ids.length; i++){
+            var hit = map[ids[i]];
+            if (hit){
+              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
+              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
+              if (hit.location) m.location = hit.location;
+              break;
+            }
+          }
+        });
+        if (typeof saveAppState === "function") saveAppState();
+        if (typeof renderAll === "function") renderAll();
+      }
+    } catch(_){}
+  }
+
+  window.openVisionLinkLiveCapture = async function(){
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) return;
+    if (!vlBound && typeof pl.addListener === "function") {
+      vlBound = true;
+      pl.addListener("visionlinkFeedCaptured", function(ev){
+        var payload = ev && ev.payload;
+        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
+        if (Array.isArray(payload)) syncToState(payload);
+      });
+    }
+    if (typeof pl.openPortal === "function") {
+      var res = await pl.openPortal({ url: "https://vl.cat.com" });
+      var pRes = res && res.payload;
+      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
+      if (Array.isArray(pRes)) syncToState(pRes);
+    }
+  };
+
+  function clearStuckSplash(){
+    try {
+      var all = document.querySelectorAll("div, section, main, aside");
+      for (var i = 0; i < all.length; i++){
+        var el = all[i];
+        if (!el || !el.isConnected) continue;
+        var txt = (el.textContent || "").toUpperCase();
+        if (txt.indexOf("INITIALISING FLEET TELEMETRY") !== -1 || txt.indexOf("INITIALIZING FLEET TELEMETRY") !== -1) {
+          var target = el.closest("[id*=splash i], [id*=loader i], [id*=loading i], [class*=splash i], [class*=loader i], [class*=loading i]") || el;
+          if (target && target.parentElement && target.parentElement !== document.body && target.offsetHeight >= window.innerHeight * 0.6) {
+            target.style.display = "none";
+          } else if (target && (target.id || target.className) && /splash|loader|loading|init/i.test(String(target.id) + " " + String(target.className))) {
+            target.style.display = "none";
+          }
+        }
+      }
+      if (document.body && document.body.style && document.body.style.overflow === "hidden") {
+        document.body.style.overflow = "auto";
+      }
+      if (typeof renderAll === "function") renderAll();
+    } catch(_){}
+  }
+
+  setTimeout(clearStuckSplash, 600);
+  setTimeout(clearStuckSplash, 1800);
+  setInterval(function(){
+    if (document.body && /INITIALIS(ING|ING) FLEET TELEMETRY/i.test(document.body.innerText || "")) {
+      clearStuckSplash();
+    }
+  }, 1500);
+})();
+</script>
+<!-- WAYNMAR_VL_UNSTICK_END -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- WAYNMAR_VL_LIVE_ONLY_START -->
+<style id="waynmar-vl-live-only-css">
+  .vl-hidden-source { display: none !important; }
+  #vl-hub-live-box { display: block !important; width: 100% !important; margin: 0 0 10px 0 !important; padding: 12px !important; border-radius: 2px !important; background: #0D1014 !important; border: 1.5px solid #FFCD11 !important; color: #FFFFFF !important; font-size: 12px !important; }
+  #vl-hub-live-open-btn { display: block !important; width: 100% !important; padding: 11px 12px !important; border-radius: 2px !important; border: none !important; background: #FFCD11 !important; color: #0D1014 !important; font-weight: 800 !important; font-size: 12px !important; cursor: pointer !important; }
+  #vl-hub-live-sync-btn { display: block !important; width: 100% !important; margin-top: 8px !important; padding: 10px 12px !important; border-radius: 2px !important; border: 1.5px solid #0099B8 !important; background: #0099B8 !important; color: #FFFFFF !important; font-weight: 800 !important; font-size: 12px !important; cursor: pointer !important; }
+  #vl-hub-live-status { display: block !important; width: 100% !important; margin-top: 10px !important; font-size: 11px !important; line-height: 1.45 !important; color: #E2E8F0 !important; white-space: pre-line !important; word-break: break-word !important; }
+  #vl-hub-live-json { display: block !important; width: 100% !important; margin-top: 10px !important; max-height: 180px !important; overflow: auto !important; background: #161C24 !important; color: #86EFAC !important; padding: 8px !important; border-radius: 2px !important; font-size: 10px !important; line-height: 1.4 !important; white-space: pre-wrap !important; word-break: break-all !important; }
+</style>
+<script id="waynmar-vl-live-only-js">
+(function() {
+  if (window.__waynmarVlLiveOnlyActive) return;
+  window.__waynmarVlLiveOnlyActive = true;
+  window.__waynmarSyncBridge = true;
+
+  var PRIMARY_KEY = "waynmar_vl_primary_capture_v1";
+  var HISTORY_KEY = "waynmar_vl_capture_history_v1";
+  var listenerBound = false;
+  var isSyncing = false;
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+  window.__vlCaptureHistory = window.__vlCaptureHistory || [];
+  window.__vlHubDiag = "WebView Live Capture Only";
+
+  function safeParseArray(key) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
+  }
+
+  window.__vlStagedAssets = safeParseArray(PRIMARY_KEY);
+  window.__vlCaptureHistory = safeParseArray(HISTORY_KEY);
+
+  function normId(v) {
+    var str = String(v == null ? "" : v).trim().toUpperCase();
+    var out = "";
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      var code = ch.charCodeAt(0);
+      if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) out += ch;
+    }
+    return out;
+  }
+
+  function isNotReporting(v) {
+    return String(v == null ? "" : v).toLowerCase().indexOf("not reporting") !== -1;
+  }
+
+  function numOrNull(v) {
+    if (typeof v === "number" && !isNaN(v) && isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "" && !isNotReporting(v)) {
+      var cleaned = "";
+      for (var i = 0; i < v.length; i++) {
+        var c = v.charAt(i);
+        if ((c >= "0" && c <= "9") || c === "." || c === "-") cleaned += c;
+      }
+      if (cleaned !== "" && cleaned !== "-" && cleaned !== ".") {
+        var n = Number(cleaned);
+        if (!isNaN(n) && isFinite(n)) return n;
+      }
+    }
+    return null;
+  }
+
+  function strOrNull(v) {
+    if (v == null || isNotReporting(v)) return null;
+    var s = String(v).trim();
+    return s ? s : null;
+  }
+
+  function extractArray(raw) {
+    var d = raw;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (_) { return []; } }
+    if (Array.isArray(d)) return d;
+    if (d && typeof d === "object") {
+      var ks = ["assets", "machines", "fleet", "items", "data", "records", "vehicles"];
+      for (var i = 0; i < ks.length; i++) if (Array.isArray(d[ks[i]])) return d[ks[i]];
+    }
+    return [];
+  }
+
+  function normalizeLiveAssets(raw) {
+    return extractArray(raw).map(function(it) {
+      if (!it || typeof it !== "object") return null;
+      var rawSer = it.serialNumber || it.serial || it.pin || it.serialPin || it.equipmentId || it.assetId || it.id;
+      var key = normId(rawSer);
+      if (!key) return null;
+      var defVal = numOrNull(it.defLevel != null ? it.defLevel : (it.defPct != null ? it.defPct : (it.defPercent != null ? it.defPercent : it.def)));
+      return {
+        serialNumber: String(rawSer).trim().toUpperCase(),
+        engineHours: numOrNull(it.engineHours != null ? it.engineHours : (it.smuHours != null ? it.smuHours : it.hours)),
+        fuelLevel: numOrNull(it.fuelLevel != null ? it.fuelLevel : (it.fuelPct != null ? it.fuelPct : (it.fuelPercent != null ? it.fuelPercent : it.fuel))),
+        defLevel: defVal,
+        location: strOrNull(it.location != null ? it.location : (it.address != null ? it.address : it.lastLocation))
+      };
+    }).filter(Boolean);
+  }
+
+  function recordSnapshotHistory(staged) {
+    try {
+      var snap = {
+        capturedAt: new Date().toISOString(),
+        timeLabel: new Date().toLocaleTimeString(),
+        assets: JSON.parse(JSON.stringify(staged || []))
+      };
+      var hist = [snap].concat(window.__vlCaptureHistory || []).slice(0, 5);
+      window.__vlCaptureHistory = hist;
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+    } catch (_) {}
+  }
+
+  function getMachineLookupKeys(m) {
+    if (!m || typeof m !== "object") return [];
+    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
+    return [vl.serialPin, vl.serialNumber, vl.assetId, m.serialNumber, m.serial, m.pin, m.fleetNo, m.id].filter(Boolean).map(normId);
+  }
+
+  function applyLiveDataToMachine(m, item) {
+    if (!m || typeof m !== "object" || !item) return false;
+    var nowIso = new Date().toISOString();
+    var isOnline = (item.engineHours !== null) || (item.fuelLevel !== null) || (item.location !== null && item.location !== "");
+    if (!m.visionLink || typeof m.visionLink !== "object") {
+      m.visionLink = { enabled: true, serialPin: item.serialNumber, assetId: m.fleetNo || item.serialNumber, fuelPct: null, workingHours: null, idleHours: 0, batteryVolts: 24.5, defPct: null, defReported: false, location: "", faultCodes: [], updatedAt: nowIso };
+    }
+    m.visionLink.enabled = true;
+    m.visionLink.serialPin = item.serialNumber;
+    m.visionLink.updatedAt = nowIso;
+    m.visionLink.onlineStatus = isOnline ? "Online" : "Offline / Not reporting";
+
+    if (item.engineHours !== null) {
+      m.smuHours = item.engineHours;
+      m.visionLink.workingHours = item.engineHours;
+    } else {
+      m.smuHours = null;
+      m.visionLink.workingHours = null;
+    }
+
+    if (item.fuelLevel !== null) {
+      m.visionLink.fuelPct = Math.max(0, Math.min(100, item.fuelLevel));
+      m.visionLink.lowFuelAlert = m.visionLink.fuelPct < 30;
+    } else {
+      m.visionLink.fuelPct = null;
+      m.visionLink.lowFuelAlert = false;
+    }
+
+    if (item.defLevel !== null && item.defLevel > 0) {
+      m.visionLink.defPct = Math.max(0, Math.min(100, item.defLevel));
+      m.visionLink.defReported = true;
+    } else {
+      m.visionLink.defPct = null;
+      m.visionLink.defReported = false;
+    }
+
+    if (item.location !== null && item.location !== "") {
+      m.visionLink.location = item.location;
+      m.visionLink.lastKnownAddress = item.location;
+      m.visionLink.lastKnownAt = nowIso;
+    } else {
+      m.visionLink.location = "";
+    }
+
+    var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
+    m.visionLink.serviceDueAlert = (item.engineHours !== null && !isNaN(nextDue) && item.engineHours >= nextDue);
+    return true;
+  }
+
+  function buildNewMachine(item) {
+    var hrs = item.engineHours !== null ? item.engineHours : null;
+    var baseSmu = hrs !== null ? hrs : 0;
+    var nowIso = new Date().toISOString();
+    var hasDef = (item.defLevel !== null && item.defLevel > 0);
+    var fuel = item.fuelLevel !== null ? Math.max(0, Math.min(100, item.fuelLevel)) : null;
+    var isOnline = (hrs !== null) || (fuel !== null) || !!item.location;
+    return {
+      id: "mc_vl_" + normId(item.serialNumber) + "_" + Date.now(),
+      qrCode: "WAYNMAR:ASSET:" + item.serialNumber,
+      fleetNo: item.serialNumber,
+      categoryId: "cat_loaders",
+      make: "Caterpillar",
+      model: item.serialNumber,
+      unitType: "hrs",
+      smuHours: hrs,
+      lastServiceSmu: baseSmu,
+      serviceInterval: 250,
+      nextServiceDue: baseSmu + 250,
+      urgentRepair: false,
+      urgentJobNote: "",
+      serviceHistory: [],
+      faults: [],
+      visionLink: {
+        enabled: true,
+        serialPin: item.serialNumber,
+        assetId: item.serialNumber,
+        fuelPct: fuel,
+        lowFuelAlert: fuel !== null && fuel < 30,
+        serviceDueAlert: hrs !== null && hrs >= (baseSmu + 250),
+        onlineStatus: isOnline ? "Online" : "Offline / Not reporting",
+        workingHours: hrs,
+        idleHours: 0,
+        batteryVolts: 24.5,
+        defPct: hasDef ? Math.max(0, Math.min(100, item.defLevel)) : null,
+        defReported: hasDef,
+        location: item.location || "",
+        lastKnownAddress: item.location || "",
+        lastKnownAt: item.location ? nowIso : "",
+        faultCodes: [],
+        updatedAt: nowIso
+      }
+    };
+  }
+
+  function getMachineFuelPct(m) {
+    if (!m || typeof m !== "object") return null;
+    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
+    if (vl.fuelPct !== null && vl.fuelPct !== undefined && !isNaN(Number(vl.fuelPct))) return Number(vl.fuelPct);
+    if (m.fuelLevel !== null && m.fuelLevel !== undefined && !isNaN(Number(m.fuelLevel))) return Number(m.fuelLevel);
+    if (m.fuelPct !== null && m.fuelPct !== undefined && !isNaN(Number(m.fuelPct))) return Number(m.fuelPct);
+    return null;
+  }
+
+  function decorateFleetCardsLowFuelAndAddress() {
+    document.querySelectorAll(".vl-low-fuel-inline").forEach(function(el) { el.remove(); });
+    var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
+    if (!appState || !Array.isArray(appState.machines)) return;
+
+    var cards = document.querySelectorAll("#tab-content .ind-card");
+    cards.forEach(function(card) {
+      if (!card || !card.isConnected) return;
+      var openHubBtn = card.querySelector("[data-action=\"open-vehicle-hub\"]");
+      if (!openHubBtn) return;
+      var machId = openHubBtn.getAttribute("data-id") || "";
+      var mach = appState.machines.find(function(m) { return m && String(m.id) === String(machId); });
+      if (!mach) return;
+
+      var vl = mach.visionLink || {};
+      var fuelVal = getMachineFuelPct(mach);
+      var isLowFuel = (fuelVal !== null && fuelVal < 30);
+      var isUrgent = !!mach.urgentRepair;
+      var nextDue = Number(mach.nextServiceDue || (Number(mach.lastServiceSmu || 0) + Number(mach.serviceInterval || 250)));
+      var hrsNum = numOrNull(mach.smuHours != null ? mach.smuHours : vl.workingHours);
+      var isServiceDue = !isUrgent && (!!vl.serviceDueAlert || (hrsNum !== null && !isNaN(nextDue) && hrsNum >= nextDue));
+      var isOffline = !!(vl.onlineStatus && vl.onlineStatus.indexOf("Offline") !== -1);
+      var addr = vl.lastKnownAddress || vl.location || "";
+
+      if (isLowFuel) {
+        var lowFuelText = "LOW FUEL (" + fuelVal + "%)";
+        var placedOnStatusLine = false;
+        card.querySelectorAll("span, div, strong, badge-chip").forEach(function(el) {
+          if (placedOnStatusLine || !el || !el.isConnected) return;
+          var t = String(el.textContent || "").toUpperCase();
+          if ((t.indexOf("SERVICE DUE") !== -1 || t.indexOf("URGENT REPAIR") !== -1 || t.indexOf("URGENT TO-DO") !== -1) && el.children.length === 0) {
+            var tag = document.createElement("span");
+            tag.className = "vl-low-fuel-inline font-mono";
+            tag.textContent = " • " + lowFuelText;
+            tag.style.cssText = "color:#EA580C;font-weight:800;margin-left:4px;";
+            el.appendChild(tag);
+            placedOnStatusLine = true;
+          }
+        });
+      }
+
+      card.querySelectorAll(".vl-upgrade-strip").forEach(function(el) { el.remove(); });
+      if (isServiceDue || isOffline || addr) {
+        var strip = document.createElement("div");
+        strip.className = "vl-upgrade-strip";
+        strip.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;padding:6px 8px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:2px;font-size:11px;";
+        var leftWrap = document.createElement("div");
+        leftWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+        if (isServiceDue) {
+          var svcBadge = document.createElement("span");
+          svcBadge.className = "font-mono";
+          svcBadge.textContent = "SERVICE DUE" + (isLowFuel ? (" • LOW FUEL (" + fuelVal + "%)") : "");
+          svcBadge.style.cssText = "background:#0284C7;color:#FFFFFF;padding:2px 6px;border-radius:2px;font-weight:800;font-size:10px;";
+          leftWrap.appendChild(svcBadge);
+        }
+        if (isOffline) {
+          var offBadge = document.createElement("span");
+          offBadge.className = "font-mono";
+          offBadge.textContent = "OFFLINE / NOT REPORTING";
+          offBadge.style.cssText = "color:#475569;font-weight:700;font-size:10px;";
+          leftWrap.appendChild(offBadge);
+        }
+        if (!isServiceDue && !isOffline && addr) {
+          var addrSpan = document.createElement("span");
+          addrSpan.className = "font-mono";
+          addrSpan.textContent = "Addr: " + addr;
+          addrSpan.style.cssText = "color:#334155;font-size:11px;";
+          leftWrap.appendChild(addrSpan);
+        }
+        strip.appendChild(leftWrap);
+        if (addr) {
+          var mapLink = document.createElement("a");
+          mapLink.href = "https://maps.google.com/?q=" + encodeURIComponent(addr);
+          mapLink.target = "_blank";
+          mapLink.rel = "noopener";
+          mapLink.textContent = "MAPS ↗";
+          mapLink.style.cssText = "background:#FFCD11;color:#0D1014;padding:3px 7px;border-radius:2px;font-weight:800;text-decoration:none;font-size:10px;";
+          strip.appendChild(mapLink);
+        }
+        card.appendChild(strip);
+      }
+    });
+  }
+
+  window.syncLiveVisionLinkToFleet = function(raw) {
+    if (isSyncing) return 0;
+    isSyncing = true;
+    try {
+      var incoming = normalizeLiveAssets(raw != null ? raw : window.__vlStagedAssets);
+      var map = {};
+      (window.__vlStagedAssets || []).forEach(function(x) {
+        var k = normId(x && x.serialNumber);
+        if (k) {
+          map[k] = {
+            serialNumber: String(x.serialNumber).trim().toUpperCase(),
+            engineHours: numOrNull(x.engineHours != null ? x.engineHours : x.smuHours),
+            fuelLevel: numOrNull(x.fuelLevel),
+            defLevel: numOrNull(x.defLevel),
+            location: strOrNull(x.location)
+          };
+        }
+      });
+      incoming.forEach(function(it) {
+        var k = normId(it.serialNumber);
+        map[k] = {
+          serialNumber: it.serialNumber,
+          engineHours: it.engineHours,
+          fuelLevel: it.fuelLevel,
+          defLevel: it.defLevel,
+          location: it.location
+        };
+      });
+      var staged = Object.keys(map).map(function(k) { return map[k]; });
+      window.__vlStagedAssets = staged;
+      try { window.localStorage.setItem(PRIMARY_KEY, JSON.stringify(staged)); } catch (_) {}
+      if (incoming.length > 0) recordSnapshotHistory(staged);
+
+      var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
+      var matched = 0, created = 0;
+      if (appState && Array.isArray(appState.machines)) {
+        var matchedKeys = {};
+        appState.machines.forEach(function(m) {
+          var ks = getMachineLookupKeys(m);
+          for (var i = 0; i < ks.length; i++) {
+            if (map[ks[i]]) {
+              matchedKeys[ks[i]] = true;
+              if (applyLiveDataToMachine(m, map[ks[i]])) matched++;
+              break;
+            }
+          }
+        });
+        Object.keys(map).forEach(function(k) {
+          if (!matchedKeys[k]) {
+            appState.machines.push(buildNewMachine(map[k]));
+            created++;
+          }
+        });
+        if (appState.visionLinkConfig && typeof appState.visionLinkConfig === "object") {
+          appState.visionLinkConfig.lastSyncAt = new Date().toISOString();
+          appState.visionLinkConfig.lastStatus = "Auto-synced " + matched + " matched, " + created + " new";
+        }
+      }
+
+      if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
+      if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+      setTimeout(decorateFleetCardsLowFuelAndAddress, 40);
+
+      window.__vlHubDiag = "Synced " + matched + " matched, " + created + " created @ " + new Date().toLocaleTimeString();
+      renderHubBox();
+      if (typeof toast === "function") toast("VisionLink synced: " + matched + " matched, " + created + " created", "ok");
+      return matched + created;
+    } finally { isSyncing = false; }
+  };
+
+  window.forcePrimaryCaptureToMachines = function(list) {
+    return window.syncLiveVisionLinkToFleet(list || window.__vlStagedAssets || []);
+  };
+
+  window.openVisionLinkLiveCapture = async function() {
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) { window.__vlHubDiag = "VisionLinkCapture plugin missing"; renderHubBox(); return; }
+    if (!listenerBound && typeof pl.addListener === "function") {
+      listenerBound = true;
+      pl.addListener("visionlinkFeedCaptured", function(ev) {
+        var payload = ev && (ev.payload != null ? ev.payload : ev);
+        window.syncLiveVisionLinkToFleet(payload);
+      });
+    }
+    try {
+      window.__vlHubDiag = "Opening VisionLink WebView live capture...";
+      renderHubBox();
+      if (typeof pl.openPortal === "function") {
+        var res = await pl.openPortal({ url: "https://vl.cat.com" });
+        var pRes = res && (res.payload != null ? res.payload : res);
+        window.syncLiveVisionLinkToFleet(pRes);
+      }
+    } catch (e) { window.__vlHubDiag = "Error: " + (e && e.message ? e.message : String(e)); renderHubBox(); }
+  };
+
+  function hideNonLiveSources() {
+    if (!document.body) return;
+    ["[data-form=\"vl-import-payload\"]", "[data-action=\"vl-simulate-ping\"]", "[data-action=\"vl-save-endpoint\"]", "[data-action=\"vl-fetch-api\"]", "input[type=\"file\"]"].forEach(function(sel) {
+      document.querySelectorAll(sel).forEach(function(el) { if (el && el.isConnected) el.classList.add("vl-hidden-source"); });
+    });
+  }
+
+  function mountOrUpdateHubBox() {
+    if (!document.body) return;
+    hideNonLiveSources();
+    decorateFleetCardsLowFuelAndAddress();
+    if (!document.getElementById("vl-hub-live-box")) {
+      var bodyEl = document.getElementById("modal-body");
+      var host = bodyEl || (document.querySelector("[data-action=\"vl-simulate-ping\"]") ? document.querySelector("[data-action=\"vl-simulate-ping\"]").parentElement : null);
+      if (host && host.isConnected && /visionlink/i.test(host.innerText || "")) {
+        var box = document.createElement("div");
+        box.id = "vl-hub-live-box";
+        box.innerHTML = "<button id=\"vl-hub-live-open-btn\" type=\"button\">OPEN VISIONLINK WEBVIEW LIVE CAPTURE</button><button id=\"vl-hub-live-sync-btn\" type=\"button\">SYNC STAGED LIVE DATA TO MACHINES</button><div id=\"vl-hub-live-status\"></div><div id=\"vl-hub-live-history\"></div><pre id=\"vl-hub-live-json\">[]</pre>";
+        host.insertBefore(box, host.firstChild);
+      }
+    }
+    renderHubBox();
+  }
+
+  function renderHubBox() {
+    var st = document.getElementById("vl-hub-live-status");
+    var hs = document.getElementById("vl-hub-live-history");
+    var jn = document.getElementById("vl-hub-live-json");
+    var list = window.__vlStagedAssets || [];
+    var hist = window.__vlCaptureHistory || [];
+    if (st) {
+      var lines = [window.__vlHubDiag];
+      list.forEach(function(it) {
+        var hTxt = it.engineHours != null ? (it.engineHours + " hrs") : "Not reporting";
+        var fTxt = it.fuelLevel != null ? (it.fuelLevel + "%") : "Not reporting";
+        var aTxt = it.location || "Not reporting";
+        lines.push(it.serialNumber + " | Hours: " + hTxt + " | Fuel: " + fTxt + " | Address: " + aTxt);
+      });
+      st.textContent = lines.join("\n");
+    }
+    if (hs) {
+      if (hist.length) {
+        hs.innerHTML = "<div style=\"margin-top:8px;font-weight:700;color:#FFCD11;font-size:11px;\">RECENT SNAPSHOTS (TAP TO RE-APPLY):</div>" +
+          hist.map(function(s, idx) {
+            return "<button type=\"button\" class=\"vl-hist-restore-btn\" data-hist-idx=\"" + idx + "\" style=\"display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px;background:#161C24;color:#E2E8F0;border:1px solid #334155;border-radius:2px;font-size:10px;cursor:pointer;\">Snapshot #" + (idx + 1) + " • " + (s.timeLabel || s.capturedAt) + " (" + (s.assets ? s.assets.length : 0) + " assets)</button>";
+          }).join("");
+      } else {
+        hs.innerHTML = "";
+      }
+    }
+    if (jn) jn.textContent = JSON.stringify(list, null, 2);
+  }
+
+  document.addEventListener("click", function(ev) {
+    var rawT = ev && ev.target;
+    var histBtn = (rawT && typeof rawT.closest === "function") ? rawT.closest(".vl-hist-restore-btn") : null;
+    if (histBtn) {
+      ev.preventDefault();
+      var idx = parseInt(histBtn.getAttribute("data-hist-idx"), 10);
+      var snap = (window.__vlCaptureHistory || [])[idx];
+      if (snap && Array.isArray(snap.assets)) {
+        window.syncLiveVisionLinkToFleet(snap.assets);
+      }
+      return;
+    }
+    var el = (rawT && typeof rawT.closest === "function") ? rawT.closest("button, [data-action]") : null;
+    if (el && typeof el.getAttribute === "function") {
+      if (el.id === "vl-hub-live-open-btn") { ev.preventDefault(); window.openVisionLinkLiveCapture(); return; }
+      if (el.id === "vl-hub-live-sync-btn") { ev.preventDefault(); window.syncLiveVisionLinkToFleet(); return; }
+      var act = el.getAttribute("data-action") || "";
+      if (act === "open-visionlink-hub") {
+        setTimeout(mountOrUpdateHubBox, 60);
+        setTimeout(mountOrUpdateHubBox, 250);
+      }
+    }
+    setTimeout(mountOrUpdateHubBox, 90);
+  }, false);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function() { setTimeout(mountOrUpdateHubBox, 150); });
+  else setTimeout(mountOrUpdateHubBox, 150);
+})();
+</script>
+<!-- WAYNMAR_VL_LIVE_ONLY_END -->
 </body>
 </html>
