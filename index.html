@@ -8241,8 +8241,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarHhMmPayrollGuard) return;
-  window.__waynmarHhMmPayrollGuard = true;
+  if (window.__waynmarStableTsSave) return;
+  window.__waynmarStableTsSave = true;
 
   window.waynmarToHhMm = function(ts) {
     if (ts === null || ts === undefined || ts === "") return "07:00";
@@ -8254,7 +8254,7 @@ setTimeout(function(){
 
   function parseHhMmToMins(str) {
     if (!str) return null;
-    var m = String(str).trim().match(/^(\d{1,2}):(\d{2})$/);
+    var m = String(str).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
     if (!m) return null;
     var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
     if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
@@ -8268,6 +8268,11 @@ setTimeout(function(){
     if (isNaN(d.getTime())) d = new Date();
     d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
     return d.getTime();
+  }
+
+  function fmtMins(m) {
+    var p = function(n) { return n < 10 ? "0" + n : String(n); };
+    return p(Math.floor(m / 60)) + ":" + p(m % 60);
   }
 
   function getPayrollDayBoundsMins(baseMs, userId, userName) {
@@ -8303,16 +8308,13 @@ setTimeout(function(){
     };
   }
 
-  function fmtMins(m) {
-    var p = function(n) { return n < 10 ? "0" + n : String(n); };
-    return p(Math.floor(m / 60)) + ":" + p(m % 60);
-  }
-
-  function hasOverlapForPerson(currentId, userId, userName, newStartMs, newEndMs) {
+  function hasOverlapForPerson(currentId, origStartVal, userId, userName, newStartMs, newEndMs) {
     if (typeof state === "undefined" || !state || !Array.isArray(state.jobSessionLogs)) return false;
     for (var i = 0; i < state.jobSessionLogs.length; i++) {
       var other = state.jobSessionLogs[i];
-      if (!other || (currentId && String(other.id) === String(currentId))) continue;
+      if (!other) continue;
+      var sameRec = (currentId && String(other.id) === String(currentId)) || (origStartVal && String(other.startedAt) === String(origStartVal));
+      if (sameRec) continue;
       var samePerson = (userId && other.userId === userId) || (userName && other.userName === userName);
       if (!samePerson) continue;
       var oStart = typeof other.startedAt === "number" ? other.startedAt : Date.parse(other.startedAt);
@@ -8326,14 +8328,25 @@ setTimeout(function(){
     return false;
   }
 
-  function persistStateNow() {
-    try { if (typeof saveState === "function") saveState(); } catch (_) {}
-    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
+  function writeStatePersistence() {
+    if (typeof state === "undefined" || !state) return;
     try {
-      if (typeof state !== "undefined" && state && typeof STORAGE_KEY !== "undefined") {
+      if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
     } catch (_) {}
+    try {
+      for (var k = 0; k < localStorage.length; k++) {
+        var key = localStorage.key(k);
+        if (!key) continue;
+        var raw = localStorage.getItem(key);
+        if (raw && raw.indexOf("jobSessionLogs") !== -1) {
+          localStorage.setItem(key, JSON.stringify(state));
+        }
+      }
+    } catch (_) {}
+    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
+    try { if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) pushStateToFirestore().catch(function() {}); } catch (_) {}
   }
 
   function saveInlineCardTimes(card) {
@@ -8371,8 +8384,7 @@ setTimeout(function(){
 
     var bounds = getPayrollDayBoundsMins(baseTs, userId, userName);
     if (sMins < bounds.startMins || sMins > bounds.endMins || (hasEndVal && (eMins < bounds.startMins || eMins > bounds.endMins))) {
-      var msg = "Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")";
-      if (typeof toast === "function") toast(msg, "err");
+      if (typeof toast === "function") toast("Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")", "err");
       return;
     }
 
@@ -8381,7 +8393,7 @@ setTimeout(function(){
     var checkEndMs = nextEndMs !== null ? nextEndMs : (origEnd ? (isNaN(Number(origEnd)) ? Date.parse(origEnd) : Number(origEnd)) : (isLiveCard ? Date.now() : nextStartMs));
     if (isNaN(checkEndMs)) checkEndMs = nextStartMs;
 
-    if (hasOverlapForPerson(segId, userId, userName, nextStartMs, checkEndMs)) {
+    if (hasOverlapForPerson(segId, origStart, userId, userName, nextStartMs, checkEndMs)) {
       if (typeof toast === "function") toast("Overlaps another timestamp for " + (userName || "this person"), "err");
       return;
     }
@@ -8413,11 +8425,11 @@ setTimeout(function(){
       rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
     }
 
-    persistStateNow();
+    writeStatePersistence();
     if (typeof toast === "function") toast("Times saved");
     if (typeof renderCurrentTab === "function") renderCurrentTab();
     if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
-      setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 30);
+      setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 40);
     }
   }
 
