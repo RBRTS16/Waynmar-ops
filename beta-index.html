@@ -205,6 +205,7 @@
 <body>
 
 
+
   <!-- Instant Non-Blocking Splash Screen (Dismissed Synchronously + 150ms Fail-Safe) -->
   <div id="boot-splash" class="black-carbon" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
     <div style="border:2px solid #FFCD11;border-bottom:4px solid #0099B8;padding:16px 26px;background:rgba(13,16,20,0.92);">
@@ -7779,11 +7780,12 @@ setTimeout(function(){
 
 
 
+
 <!-- WAYNMAR_BETA_108_RUNTIME_START -->
 <script id="waynmar-beta-108-runtime-js">
 (function() {
-  if (window.__waynmarBeta108Runtime) return;
-  window.__waynmarBeta108Runtime = true;
+  if (window.__waynmarBeta108CleanOnly) return;
+  window.__waynmarBeta108CleanOnly = true;
   var VER_TEXT = "v1.08 beta (Build 10)";
   function isNativeApk() {
     try {
@@ -7807,11 +7809,13 @@ setTimeout(function(){
     } catch (_) {}
     window.location.reload();
   }
-  function syncBetaUi() {
+  function syncSingleBetaBanner() {
     try {
       if (!document.body) return;
       window.WAYNMAR_APP_VERSION = "1.08 beta";
       window.WAYNMAR_BUILD_CODE = 10;
+      var stale = document.getElementById("waynmar-dev-beta-updater");
+      if (stale) stale.remove();
       if (isNativeApk()) {
         var btns = document.querySelectorAll("button, a");
         for (var i = 0; i < btns.length; i++) {
@@ -7836,7 +7840,7 @@ setTimeout(function(){
           bar.innerHTML =
             '<div>' +
             '<div style="font-size:11px;font-weight:900;color:#22C55E;">ACTIVE: ' + VER_TEXT + '</div>' +
-            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Persisted for Dev account across restarts</div>' +
+            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Dev beta channel active</div>' +
             '</div>' +
             '<button type="button" id="waynmar-revert-stable-btn" style="background:#334155;color:#F8FAFC;border:1px solid #64748B;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">REVERT 1.07 STABLE</button>';
           tab.insertBefore(bar, tab.firstChild);
@@ -7848,8 +7852,8 @@ setTimeout(function(){
       }
     } catch (_) {}
   }
-  setTimeout(syncBetaUi, 250);
-  document.addEventListener("click", function() { setTimeout(syncBetaUi, 180); }, true);
+  setTimeout(syncSingleBetaBanner, 300);
+  document.addEventListener("click", function() { setTimeout(syncSingleBetaBanner, 220); }, true);
 })();
 </script>
 <!-- WAYNMAR_BETA_108_RUNTIME_END -->
