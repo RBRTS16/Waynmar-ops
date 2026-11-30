@@ -8328,8 +8328,37 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarMasterEditTabV3) return;
-  window.__waynmarMasterEditTabV3 = true;
+  if (window.__waynmarMasterEditTabV5) return;
+  window.__waynmarMasterEditTabV5 = true;
+
+  function getLiveState() {
+    if (typeof window.__waynmarGetState === "function") {
+      var s = window.__waynmarGetState();
+      if (s) return s;
+    }
+    return (typeof state !== "undefined" && state) ? state : null;
+  }
+
+  function saveAllBackupsAndCloud(st) {
+    if (!st) return;
+    try { localStorage.setItem("waynmar_ts_backup_v1", JSON.stringify({ savedAt: Date.now(), jobSessionLogs: st.jobSessionLogs || [], shiftLogs: st.shiftLogs || [] })); } catch (_) {}
+    if (typeof window.__waynmarSaveState === "function") {
+      try { window.__waynmarSaveState(); } catch (_) {}
+    }
+    if (typeof saveAppState === "function") {
+      try { saveAppState(); } catch (_) {}
+    }
+    try {
+      if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      }
+    } catch (_) {}
+    try {
+      if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
+        pushStateToFirestore().catch(function() {});
+      }
+    } catch (_) {}
+  }
 
   window.__wEditToHhMm = function(ts) {
     if (ts === null || ts === undefined || ts === "") return "07:00";
@@ -8384,16 +8413,16 @@ setTimeout(function(){
     if (typeof toast === "function") toast(msg, isErr ? "err" : "info");
   }
 
-  function getPayrollBounds(baseMs, userId, userName) {
+  function getPayrollBounds(st, baseMs, userId, userName) {
     var defStart = 7 * 60;
     var defEnd = 15 * 60 + 30;
-    if (typeof state === "undefined" || !state || !Array.isArray(state.shiftLogs)) {
+    if (!st || !Array.isArray(st.shiftLogs)) {
       return { startMins: defStart, endMins: defEnd };
     }
     var d = new Date(baseMs);
     var p = function(n) { return n < 10 ? "0" + n : String(n); };
     var dayKey = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-    var sl = state.shiftLogs.find(function(x) {
+    var sl = st.shiftLogs.find(function(x) {
       if (!x) return false;
       var samePerson = (userId && x.userId === userId) || (userName && x.userName === userName);
       if (!samePerson) return false;
@@ -8413,11 +8442,11 @@ setTimeout(function(){
     return { startMins: sM !== null ? sM : defStart, endMins: eM !== null ? eM : defEnd };
   }
 
-  function hasSamePersonOverlap(segId, origStart, userId, userName, startMs, endMs) {
-    if (typeof state === "undefined" || !state || !Array.isArray(state.jobSessionLogs)) return false;
+  function hasSamePersonOverlap(st, segId, origStart, userId, userName, startMs, endMs) {
+    if (!st || !Array.isArray(st.jobSessionLogs)) return false;
     var origMs = toEpochMs(origStart);
-    for (var i = 0; i < state.jobSessionLogs.length; i++) {
-      var other = state.jobSessionLogs[i];
+    for (var i = 0; i < st.jobSessionLogs.length; i++) {
+      var other = st.jobSessionLogs[i];
       if (!other) continue;
       var oMs = toEpochMs(other.startedAt);
       if (segId && String(other.id) === String(segId)) continue;
@@ -8432,23 +8461,10 @@ setTimeout(function(){
     return false;
   }
 
-  function persistLocalAndCloud() {
-    try {
-      if (typeof state !== "undefined" && state && typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      }
-    } catch (_) {}
-    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
-    try {
-      if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
-        pushStateToFirestore().catch(function() {});
-      }
-    } catch (_) {}
-  }
-
   function handleMasterSave(card) {
-    if (!card || typeof state === "undefined" || !state) return;
-    if (!Array.isArray(state.jobSessionLogs)) state.jobSessionLogs = [];
+    var st = getLiveState();
+    if (!card || !st) return;
+    if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
 
     var jobId = card.getAttribute("data-job-id") || "";
     var segId = card.getAttribute("data-seg-id") || "";
@@ -8480,7 +8496,7 @@ setTimeout(function(){
     var baseMs = toEpochMs(origStart);
     if (isNaN(baseMs)) baseMs = Date.now();
 
-    var bounds = getPayrollBounds(baseMs, userId, userName);
+    var bounds = getPayrollBounds(st, baseMs, userId, userName);
     if (sMins < bounds.startMins || sMins > bounds.endMins || (hasEnd && (eMins < bounds.startMins || eMins > bounds.endMins))) {
       setCardStatus(card, "Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")", true);
       return;
@@ -8491,13 +8507,13 @@ setTimeout(function(){
     var checkEndMs = nextEndMs !== null ? nextEndMs : (origEnd ? toEpochMs(origEnd) : (isLive ? Date.now() : nextStartMs));
     if (isNaN(checkEndMs)) checkEndMs = nextStartMs;
 
-    if (hasSamePersonOverlap(segId, origStart, userId, userName, nextStartMs, checkEndMs)) {
+    if (hasSamePersonOverlap(st, segId, origStart, userId, userName, nextStartMs, checkEndMs)) {
       setCardStatus(card, "Overlaps another timestamp for " + (userName || "this person"), true);
       return;
     }
 
     var origMs = toEpochMs(origStart);
-    var rec = state.jobSessionLogs.find(function(x) {
+    var rec = st.jobSessionLogs.find(function(x) {
       if (!x) return false;
       if (segId && String(x.id) === segId) return true;
       var xMs = toEpochMs(x.startedAt);
@@ -8517,25 +8533,28 @@ setTimeout(function(){
         breakMinutes: 0,
         netHours: 0
       };
-      state.jobSessionLogs.push(rec);
+      st.jobSessionLogs.push(rec);
     } else {
       rec.startedAt = nextStartMs;
       if (hasEnd) rec.endedAt = nextEndMs;
     }
 
+    var computedNet = Number(rec.netHours || 0);
     if (rec.startedAt && rec.endedAt) {
       var bMin = Number(rec.breakMinutes || 0);
-      rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
+      computedNet = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
+      rec.netHours = computedNet;
     }
 
     card.setAttribute("data-orig-start", String(rec.startedAt));
     if (rec.endedAt) card.setAttribute("data-orig-end", String(rec.endedAt));
     var hrsBadge = card.querySelector(".badge-chip");
-    if (hrsBadge && rec.netHours != null) hrsBadge.textContent = Number(rec.netHours || 0).toFixed(2) + " HRS";
+    if (hrsBadge) hrsBadge.textContent = computedNet.toFixed(2) + " HRS";
 
-    persistLocalAndCloud();
+    saveAllBackupsAndCloud(st);
     setCardStatus(card, "Saved locally & synced to cloud", false);
-    if (typeof renderCurrentTab === "function") renderCurrentTab();
+    if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+    else if (typeof renderCurrentTab === "function") renderCurrentTab();
   }
 
   document.addEventListener("click", function(ev) {
