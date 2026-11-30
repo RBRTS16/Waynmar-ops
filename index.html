@@ -7766,5 +7766,33 @@ setTimeout(function(){
 
 
 
+<!-- WAYNMAR_PURGE_DL_CLEAN_START -->
+<script id="waynmar-purge-dl-clean-js">
+(function() {
+  if (window.__waynmarPurgeDlOnce) return;
+  window.__waynmarPurgeDlOnce = true;
+  function cleanOnce() {
+    try {
+      ["waynmar-web-apk-bar", "waynmar-apk-dev-beta-box", "waynmar-settings-dl-wrap", "waynmar-web-download-stable-btn", "waynmar-web-dl-strip", "waynmar-login-dl-wrap", "waynmar-pin-card-dl-box", "waynmar-pin-screen-dl-wrap"].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+      var els = document.querySelectorAll("button, a, div");
+      for (var i = 0; i < els.length; i++) {
+        var t = (els[i].textContent || "").trim();
+        if (/^DOWNLOAD\s+LATEST\s+STABLE$/i.test(t) && els[i].parentNode) {
+          els[i].parentNode.removeChild(els[i]);
+        }
+      }
+    } catch (_) {}
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", cleanOnce, { once: true });
+  } else {
+    cleanOnce();
+  }
+})();
+</script>
+<!-- WAYNMAR_PURGE_DL_CLEAN_END -->
 </body>
 </html>
