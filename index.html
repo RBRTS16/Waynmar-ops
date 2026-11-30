@@ -7746,27 +7746,104 @@ setTimeout(function(){
 </script>
 <!-- WAYNMAR_VER_BADGE_END -->
 
+
+<!-- WAYNMAR_BETA_AWARE_CHK_START -->
+<script id="waynmar-beta-aware-chk-js">
+(function() {
+  if (window.__waynmarBetaAwareChkActive) return;
+  window.__waynmarBetaAwareChkActive = true;
+  var LIVE_MANIFEST_URL = "https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json";
+  var GITHUB_WEB_INDEX_URL = "https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html";
+
+  function parseVerNum(v) {
+    if (v == null) return 0;
+    var m = String(v).match(/(\d+(?:\.\d+)?)/);
+    if (!m) return 0;
+    var parts = m[1].split(".");
+    var maj = parseInt(parts[0] || "0", 10) || 0;
+    var min = parseInt(parts[1] || "0", 10) || 0;
+    return maj + (min / 1000);
+  }
+
+  function getInstalledInfo() {
+    var verStr = "1.00";
+    var code = 2;
+    var mCfg = hVer();
+    if (mCfg) {
+      if (mCfg.versionLabel) verStr = String(mCfg.versionLabel);
+      if (mCfg.versionCode) code = Number(mCfg.versionCode) || code;
+    }
+    return { verStr: verStr, code: code, num: parseVerNum(verStr) };
+  }
+
+  function hVer() {
+    var sc = document.getElementById("waynmar-beta-stable-js");
+    if (!sc || !sc.textContent) return null;
+    var m = sc.textContent.match(/var BUILD_CFG = (\{[^;]+\});/);
+    if (!m) return null;
+    try { return JSON.parse(m[1]); } catch (_) { return null; }
+  }
+
+  function isLiveStrictlyNewer(remote, localInfo) {
+    if (!remote || typeof remote !== "object") return false;
+    if (remote.channel && String(remote.channel).toLowerCase() !== "stable") return false;
+    var rCode = Number(remote.versionCode || 0);
+    var rNum = parseVerNum(remote.versionName || remote.versionLabel || "");
+    if (rNum > 0 && localInfo.num > 0) {
+      if (rNum > localInfo.num) return true;
+      if (rNum < localInfo.num) return false;
+      return rCode > localInfo.code;
+    }
+    return rCode > localInfo.code;
+  }
+
+  function promptIfLiveExceeds(remote) {
+    var localInfo = getInstalledInfo();
+    if (!isLiveStrictlyNewer(remote, localInfo)) return;
+    var ov = document.getElementById("wupd-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wupd-overlay";
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.88);z-index:10050;display:flex;align-items:center;justify-content:center;padding:14px;";
+      document.body.appendChild(ov);
+    }
+    var rLabel = String(remote.versionName || remote.versionLabel || remote.versionCode || "");
+    var apkUrl = String(remote.apkUrl || "").trim();
+    var dlHtml = apkUrl ? ('<a href="' + apkUrl.replace(/"/g, "&quot;") + '" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;background:#FFCD11;color:#0D1014;padding:9px 12px;border-radius:2px;font-weight:900;font-size:11px;">UPDATE TO ' + rLabel.replace(/</g, "&lt;") + '</a>') : '';
+    ov.innerHTML = '<div style="width:100%;max-width:460px;background:#FFF;border:2px solid #0D1014;border-radius:2px;overflow:hidden;">' +
+      '<div style="padding:10px 12px;background:#0D1014;color:#FFCD11;font-weight:900;font-size:12px;">NEW LIVE VERSION AVAILABLE</div>' +
+      '<div style="padding:14px;">' +
+      '<div style="font-size:13px;font-weight:800;color:#0F172A;">Live ' + rLabel.replace(/</g, "&lt;") + ' exceeds installed ' + localInfo.verStr.replace(/</g, "&lt;") + '.</div>' +
+      '<div style="display:flex;gap:8px;margin-top:12px;">' + dlHtml + '</div>' +
+      '</div></div>';
+    ov.style.display = "flex";
+  }
+
+  window.waynmarCheckLiveExceeds = function() {
+    fetch(LIVE_MANIFEST_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) { if (data) promptIfLiveExceeds(data); })
+      .catch(function() {});
+  };
+
+  setTimeout(window.waynmarCheckLiveExceeds, 1800);
+  document.addEventListener("visibilitychange", function() {
+    if (!document.hidden) setTimeout(window.waynmarCheckLiveExceeds, 900);
+  });
+})();
+</script>
+<!-- WAYNMAR_BETA_AWARE_CHK_END -->
 <!-- WAYNMAR_BETA_STABLE_START -->
 <script id="waynmar-beta-stable-js">
 (function() {
   if (window.__waynmarBetaStableActive) return;
   window.__waynmarBetaStableActive = true;
-  var BUILD_CFG = {"versionCode":2,"versionLabel":"1.00","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","apkUrl":"https://firebasestorage.googleapis.com/v0/b/waynmar-ops.firebasestorage.app/o/releases%2Fwaynmar-ops.apk?alt=media"};
-  var FULL_VER = "1.00 stable";
+  var BUILD_CFG = {"versionCode":3,"versionLabel":"1.01","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","apkUrl":"https://firebasestorage.googleapis.com/v0/b/waynmar-ops.firebasestorage.app/o/releases%2Fwaynmar-ops.apk?alt=media"};
+  var FULL_VER = "1.01 stable";
   var SENT_LIVE_KEY = "waynmar_live_pushed_code_v1";
-
-  function isNativeApk() {
-    try {
-      if (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function") {
-        return !!window.Capacitor.isNativePlatform();
-      }
-    } catch (_) {}
-    return !!(window.WaynmarNotifBridge || window.WaynmarVlBridge);
-  }
 
   function publishLiveReleaseIfNeeded() {
     if (BUILD_CFG.channel !== "stable" || !BUILD_CFG.pushLiveOnOpen) return;
-    if (!isNativeApk()) return;
     try {
       if (Number(localStorage.getItem(SENT_LIVE_KEY) || "0") === Number(BUILD_CFG.versionCode)) return;
     } catch (_) {}
