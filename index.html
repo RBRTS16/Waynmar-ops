@@ -7833,13 +7833,62 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_BETA_AWARE_CHK_END -->
+
+<!-- WAYNMAR_CHK_BRIDGE_START -->
+<script id="waynmar-chk-bridge-js">
+(function() {
+  if (window.__waynmarChkBridgeActive) return;
+  window.__waynmarChkBridgeActive = true;
+  var LIVE_MANIFEST_URL = "https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json";
+
+  function showStatusToast(msg, isErr) {
+    var el = document.getElementById("wupd-status-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "wupd-status-toast";
+      el.style.cssText = "position:fixed;bottom:16px;left:12px;right:12px;z-index:10060;padding:10px 12px;border-radius:2px;font-size:12px;font-weight:800;text-align:center;border:1.5px solid #0D1014;";
+      document.body.appendChild(el);
+    }
+    el.style.background = isErr ? "#FEE2E2" : "#FEF9C3";
+    el.style.color = isErr ? "#991B1B" : "#0F172A";
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(window.__wupdToastTimer);
+    window.__wupdToastTimer = setTimeout(function() { el.style.display = "none"; }, 4000);
+  }
+
+  window.waynmarCheckForAppUpdate = function(force) {
+    if (typeof window.waynmarCheckLiveExceeds === "function") {
+      window.waynmarCheckLiveExceeds();
+    }
+    fetch(LIVE_MANIFEST_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function(data) {
+        if (!data || !data.versionCode) {
+          if (force) showStatusToast("No release manifest found on Firebase.", true);
+          return;
+        }
+        if (force) {
+          showStatusToast("Checked live release: " + (data.versionName || data.versionCode) + " (Build " + data.versionCode + ")", false);
+        }
+      })
+      .catch(function(err) {
+        if (force) showStatusToast("Update check failed: " + (err && err.message ? err.message : "network/rule error"), true);
+      });
+  };
+})();
+</script>
+<!-- WAYNMAR_CHK_BRIDGE_END -->
 <!-- WAYNMAR_BETA_STABLE_START -->
 <script id="waynmar-beta-stable-js">
 (function() {
   if (window.__waynmarBetaStableActive) return;
   window.__waynmarBetaStableActive = true;
-  var BUILD_CFG = {"versionCode":3,"versionLabel":"1.01","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","apkUrl":"https://firebasestorage.googleapis.com/v0/b/waynmar-ops.firebasestorage.app/o/releases%2Fwaynmar-ops.apk?alt=media"};
-  var FULL_VER = "1.01 stable";
+  var BUILD_CFG = {"versionCode":4,"versionLabel":"1.02","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","apkUrl":"https://firebasestorage.googleapis.com/v0/b/waynmar-ops.firebasestorage.app/o/releases%2Fwaynmar-ops.apk?alt=media"};
+  var FULL_VER = "1.02 stable";
   var SENT_LIVE_KEY = "waynmar_live_pushed_code_v1";
 
   function publishLiveReleaseIfNeeded() {
@@ -7910,53 +7959,5 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_BETA_STABLE_END -->
-<!-- WAYNMAR_CHK_BRIDGE_START -->
-<script id="waynmar-chk-bridge-js">
-(function() {
-  if (window.__waynmarChkBridgeActive) return;
-  window.__waynmarChkBridgeActive = true;
-  var LIVE_MANIFEST_URL = "https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json";
-
-  function showStatusToast(msg, isErr) {
-    var el = document.getElementById("wupd-status-toast");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "wupd-status-toast";
-      el.style.cssText = "position:fixed;bottom:16px;left:12px;right:12px;z-index:10060;padding:10px 12px;border-radius:2px;font-size:12px;font-weight:800;text-align:center;border:1.5px solid #0D1014;";
-      document.body.appendChild(el);
-    }
-    el.style.background = isErr ? "#FEE2E2" : "#FEF9C3";
-    el.style.color = isErr ? "#991B1B" : "#0F172A";
-    el.textContent = msg;
-    el.style.display = "block";
-    clearTimeout(window.__wupdToastTimer);
-    window.__wupdToastTimer = setTimeout(function() { el.style.display = "none"; }, 4000);
-  }
-
-  window.waynmarCheckForAppUpdate = function(force) {
-    if (typeof window.waynmarCheckLiveExceeds === "function") {
-      window.waynmarCheckLiveExceeds();
-    }
-    fetch(LIVE_MANIFEST_URL + "?t=" + Date.now(), { cache: "no-store" })
-      .then(function(r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function(data) {
-        if (!data || !data.versionCode) {
-          if (force) showStatusToast("No release manifest found on Firebase.", true);
-          return;
-        }
-        if (force) {
-          showStatusToast("Checked live release: " + (data.versionName || data.versionCode) + " (Build " + data.versionCode + ")", false);
-        }
-      })
-      .catch(function(err) {
-        if (force) showStatusToast("Update check failed: " + (err && err.message ? err.message : "network/rule error"), true);
-      });
-  };
-})();
-</script>
-<!-- WAYNMAR_CHK_BRIDGE_END -->
 </body>
 </html>
