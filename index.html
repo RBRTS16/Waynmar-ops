@@ -3353,9 +3353,9 @@
                   '<option value="Full Time"' + (empType === 'Full Time' ? ' selected' : '') + '>Full Time</option>' +
                 '</select></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">BASE RATE ($/HR)</label>' +
-                '<input id="emp-ed-rate" type="number" step="0.25" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-rate" type="number" step="0.01" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">OT RATE ($/HR)</label>' +
-                '<input id="emp-ed-otrate" type="number" step="0.25" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-otrate" type="number" step="0.01" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
               '</div>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">AUTO OT APPLIES AFTER</label>' +
@@ -3424,7 +3424,7 @@
               '<div><label style="display:block;font-size:11px;font-weight:700;">LUNCH (MINS)</label>' +
               '<input id="dt-sh-lunch" type="number" min="0" value="' + eff.breakMinutes + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
               '<div><label style="display:block;font-size:11px;font-weight:700;">NET HOURS</label>' +
-              '<input id="dt-sh-hrs" type="number" step="0.25" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+              '<input id="dt-sh-hrs" type="number" step="0.01" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
             '</div>' +
             '<div><label style="display:block;font-size:11px;font-weight:700;">REASON FOR EDIT (OPTIONAL — E.G. FORGOT TO LOG OFF)</label>' +
             '<input id="dt-sh-reason" type="text" value="' + esc(pe && pe.reasonNote ? pe.reasonNote : '') + '" placeholder="Optional note explaining why edit is needed..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>' +
@@ -4494,7 +4494,7 @@
                 '<div><span style="font-size:10px;color:#64748B;">START</span><input id="ed-st-' + d + '" type="time" value="' + esc(first.startTime || '07:00') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">FINISH</span><input id="ed-en-' + d + '" type="time" value="' + esc(first.endTime || '15:30') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">LUNCH (M)</span><input id="ed-br-' + d + '" type="number" min="0" value="' + Number(first.breakMinutes || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
-                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.25" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
+                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.01" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
               '</div>' +
             '</div>';
           }
@@ -7764,21 +7764,16 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_FORCE_108_STABLE_START -->
-<script id="waynmar-force-108-stable-js">
-(function() {
-  if (window.__waynmarForce108Stable) return;
-  window.__waynmarForce108Stable = true;
-  var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
-  var VER_LABEL = "v1.08 stable (Build 10)";
-  var apkUrl = CFG.defaultApkUrl;
-  var timer = null;
 
-  try {
-    localStorage.removeItem("waynmar_beta_enabled_v1");
-    localStorage.removeItem("waynmar_dev_beta_html_v1");
-    localStorage.removeItem("waynmar_dev_beta_code_v1");
-  } catch (_) {}
+<!-- WAYNMAR_SHIFT_EDIT_108_START -->
+<script id="waynmar-shift-edit-108-js">
+(function() {
+  if (window.__waynmarShiftEdit108) return;
+  window.__waynmarShiftEdit108 = true;
+  var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var CUR_VER = "v1.08 stable (Build 10)";
+  var apkUrl = CFG.defaultApkUrl;
+  var uiTimer = null;
 
   function isNativeApk() {
     try {
@@ -7806,48 +7801,102 @@ setTimeout(function(){
     return false;
   }
 
-  function parseMins(v) {
-    if (!v) return null;
-    var m = String(v).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-    if (!m) return null;
-    var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
-    if (hh < 0 || hh > 24 || mm < 0 || mm >= 60) return null;
-    return hh * 60 + mm;
+  function parseTimeToMins(raw) {
+    if (!raw) return null;
+    var s = String(raw).trim();
+    var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/i);
+    if (m12) {
+      var hr = parseInt(m12[1], 10), mn = parseInt(m12[2], 10);
+      var ap = m12[3].toLowerCase();
+      if (ap === "pm" && hr < 12) hr += 12;
+      if (ap === "am" && hr === 12) hr = 0;
+      if (hr >= 0 && hr <= 24 && mn >= 0 && mn < 60) return hr * 60 + mn;
+    }
+    var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (m24) {
+      var h24 = parseInt(m24[1], 10), m24m = parseInt(m24[2], 10);
+      if (h24 >= 0 && h24 <= 24 && m24m >= 0 && m24m < 60) return h24 * 60 + m24m;
+    }
+    return null;
   }
 
-  function recalcDecimal(ev) {
+  function getLabelHint(el) {
+    var parts = [el.id || "", el.name || "", el.placeholder || "", el.getAttribute("aria-label") || ""];
+    if (el.parentElement) parts.push(el.parentElement.textContent || "");
+    if (el.parentElement && el.parentElement.previousElementSibling) parts.push(el.parentElement.previousElementSibling.textContent || "");
+    return parts.join(" ").toLowerCase();
+  }
+
+  function findShiftModalScope(el) {
+    var cur = el;
+    for (var d = 0; d < 8 && cur && cur.parentElement; d++) {
+      var p = cur.parentElement;
+      var txt = (p.textContent || "").toLowerCase();
+      if (/net\s*hours|start\s*time|finish\s*time|shift\s*edit/i.test(txt)) return p;
+      cur = p;
+    }
+    return document;
+  }
+
+  function updateShiftNetHours(sourceEl) {
+    try {
+      var scope = sourceEl ? findShiftModalScope(sourceEl) : document;
+      var fields = scope.querySelectorAll("input, select");
+      var startMins = null, finishMins = null, lunchMins = 0;
+      var netInputs = [];
+      var timeSelects = [];
+
+      for (var i = 0; i < fields.length; i++) {
+        var f = fields[i];
+        var hint = getLabelHint(f);
+        if (/net\s*hours|decimal\s*hours|total\s*hours/i.test(hint) && f.tagName === "INPUT") {
+          f.setAttribute("step", "0.01");
+          f.setAttribute("min", "0");
+          netInputs.push(f);
+        } else if (/lunch\s*\(mins\)|lunch|break/i.test(hint) && f.tagName === "INPUT") {
+          var lv = parseFloat(f.value);
+          if (!isNaN(lv) && lv >= 0) lunchMins = lv;
+        } else if (/start\s*time|clock.?in|time.?in/i.test(hint)) {
+          var sm = parseTimeToMins(f.value);
+          if (sm !== null) startMins = sm;
+        } else if (/finish\s*time|end\s*time|clock.?out|time.?out/i.test(hint)) {
+          var fm = parseTimeToMins(f.value);
+          if (fm !== null) finishMins = fm;
+        } else if (f.tagName === "SELECT" && parseTimeToMins(f.value) !== null) {
+          timeSelects.push(f);
+        }
+      }
+
+      if (startMins === null && timeSelects.length >= 1) startMins = parseTimeToMins(timeSelects[0].value);
+      if (finishMins === null && timeSelects.length >= 2) finishMins = parseTimeToMins(timeSelects[1].value);
+      if (startMins === null || finishMins === null || netInputs.length === 0) return;
+
+      var diff = finishMins - startMins;
+      if (diff < 0) diff += 1440;
+      var netMins = Math.max(0, diff - lunchMins);
+      var exactDec = (netMins / 60).toFixed(2);
+
+      for (var k = 0; k < netInputs.length; k++) {
+        var inp = netInputs[k];
+        inp.setAttribute("step", "0.01");
+        if (inp.value !== exactDec) {
+          inp.value = exactDec;
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    } catch (_) {}
+  }
+
+  function onFieldEvent(ev) {
     var t = ev && ev.target;
     if (!t || !/^(INPUT|SELECT)$/i.test(t.tagName)) return;
-    var hint = ((t.id || "") + " " + (t.name || "") + " " + (t.placeholder || "")).toLowerCase();
-    if (/decimal|hours|hrs/i.test(hint) && !/start|end|time|clock/i.test(hint)) return;
-    var scope = t;
-    for (var d = 0; d < 6 && scope && scope.parentElement; d++) {
-      var p = scope.parentElement;
-      if (p.querySelectorAll('input[type="time"], input[placeholder*=":"], select').length >= 2) { scope = p; break; }
-      scope = p;
+    var hint = getLabelHint(t);
+    if (/net\s*hours|decimal\s*hours/i.test(hint) && !/start|finish|end|time|lunch|break/i.test(hint)) {
+      t.setAttribute("step", "0.01");
+      return;
     }
-    var controls = (scope || document).querySelectorAll("input, select");
-    var sVal = null, eVal = null, brk = 0, decInputs = [];
-    for (var i = 0; i < controls.length; i++) {
-      var c = controls[i];
-      var ch = ((c.id || "") + " " + (c.name || "") + " " + (c.placeholder || "")).toLowerCase();
-      if (/start|clock.?in|time.?in/i.test(ch) && c.value) sVal = c.value;
-      else if (/end|finish|clock.?out|time.?out/i.test(ch) && c.value) eVal = c.value;
-      else if (/lunch|break/i.test(ch)) { var bv = parseFloat(c.value); if (!isNaN(bv)) brk = bv; }
-      else if (/decimal|hours|hrs/i.test(ch) && (c.type === "number" || c.type === "text")) decInputs.push(c);
-    }
-    var sM = parseMins(sVal), eM = parseMins(eVal);
-    if (sM === null || eM === null) return;
-    var diff = eM - sM;
-    if (diff < 0) diff += 1440;
-    var decStr = (Math.max(0, diff - brk) / 60).toFixed(2);
-    for (var j = 0; j < decInputs.length; j++) {
-      if (decInputs[j].value !== decStr) {
-        decInputs[j].value = decStr;
-        decInputs[j].dispatchEvent(new Event("input", { bubbles: true }));
-        decInputs[j].dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    }
+    updateShiftNetHours(t);
   }
 
   function applyUi() {
@@ -7874,22 +7923,23 @@ setTimeout(function(){
       }
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var badge = document.getElementById("waynmar-force-108-badge");
+      var badge = document.getElementById("waynmar-108-stable-badge");
       if (inOps) {
         if (!badge) {
           badge = document.createElement("div");
-          badge.id = "waynmar-force-108-badge";
+          badge.id = "waynmar-108-stable-badge";
           badge.style.cssText = "background:#0D1014;color:#22C55E;border:1.5px solid #22C55E;border-radius:2px;padding:7px 10px;margin-bottom:8px;font-size:11px;font-weight:900;";
-          badge.textContent = "VERSION: " + VER_LABEL;
+          badge.textContent = "VERSION: " + CUR_VER;
           tab.insertBefore(badge, tab.firstChild);
         }
       } else if (badge) {
         badge.remove();
       }
+      setTimeout(function() { updateShiftNetHours(null); }, 100);
     } catch (_) {}
   }
 
-  function sched() { if (timer) clearTimeout(timer); timer = setTimeout(applyUi, 150); }
+  function sched() { if (uiTimer) clearTimeout(uiTimer); uiTimer = setTimeout(applyUi, 150); }
   fetch(CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
     .then(r => r.ok ? r.json() : null)
     .then(d => { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
@@ -7899,10 +7949,10 @@ setTimeout(function(){
     document.addEventListener("DOMContentLoaded", sched, { once: true });
   } else { sched(); }
   document.addEventListener("click", sched, true);
-  document.addEventListener("input", recalcDecimal, true);
-  document.addEventListener("change", recalcDecimal, true);
+  document.addEventListener("input", onFieldEvent, true);
+  document.addEventListener("change", onFieldEvent, true);
 })();
 </script>
-<!-- WAYNMAR_FORCE_108_STABLE_END -->
+<!-- WAYNMAR_SHIFT_EDIT_108_END -->
 </body>
 </html>
