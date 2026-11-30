@@ -8233,8 +8233,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarCamAndJobTsV2) return;
-  window.__waynmarCamAndJobTsV2 = true;
+  if (window.__waynmarStateJobTsV3) return;
+  window.__waynmarStateJobTsV3 = true;
 
   function requestNativeCameraPermIfNeeded() {
     try {
@@ -8301,171 +8301,149 @@ setTimeout(function(){
     return isNaN(p) ? (fallbackTs || null) : p;
   }
 
-  function collectAllSessionArrays(stateObj) {
-    var arrays = [];
-    if (!stateObj || typeof stateObj !== "object") return arrays;
-    Object.keys(stateObj).forEach(function(k) {
-      var val = stateObj[k];
-      if (Array.isArray(val) && val.length > 0 && val[0] && typeof val[0] === "object" && ("startedAt" in val[0] || "endedAt" in val[0] || "isLive" in val[0])) {
-        arrays.push(val);
-      }
-    });
-    if (Array.isArray(stateObj.jobs)) {
-      stateObj.jobs.forEach(function(j) {
-        if (!j || typeof j !== "object") return;
-        Object.keys(j).forEach(function(jk) {
-          var jv = j[jk];
-          if (Array.isArray(jv) && jv.length > 0 && jv[0] && typeof jv[0] === "object" && ("startedAt" in jv[0] || "endedAt" in jv[0] || "isLive" in jv[0])) {
-            arrays.push(jv);
-          }
-        });
-      });
-    }
-    return arrays;
-  }
-
-  function findSessionForCard(card, cardIdx) {
-    var stateObj = (typeof appState !== "undefined" && appState) ? appState : null;
-    var arrays = collectAllSessionArrays(stateObj);
+  function findMatchingSegment(card, cardIdx) {
+    var stObj = (typeof state !== "undefined" && state) ? state : ((typeof appState !== "undefined" && appState) ? appState : null);
+    if (!stObj) return null;
+    var logs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
+    var jobId = (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "";
+    var jobSegs = jobId ? logs.filter(function(s) { return s && s.jobId === jobId; }) : logs.slice();
     var cardText = (card && card.textContent) || "";
-    for (var a = 0; a < arrays.length; a++) {
-      var arr = arrays[a];
-      for (var i = 0; i < arr.length; i++) {
-        var item = arr[i];
-        if (!item) continue;
-        if (item.startedAt) {
-          var fmtStart = typeof formatExactDateTime === "function" ? formatExactDateTime(item.startedAt) : "";
-          if (fmtStart && cardText.indexOf(fmtStart) !== -1) {
-            if (!item.userName || cardText.indexOf(item.userName) !== -1) return item;
-          }
-        }
+
+    for (var i = 0; i < jobSegs.length; i++) {
+      var seg = jobSegs[i];
+      if (!seg || !seg.startedAt) continue;
+      var fmt = typeof formatExactDateTime === "function" ? formatExactDateTime(seg.startedAt) : "";
+      if (fmt && cardText.indexOf(fmt) !== -1 && (!seg.userName || cardText.indexOf(seg.userName) !== -1)) {
+        return seg;
       }
     }
-    if (arrays.length > 0 && arrays[0][cardIdx]) return arrays[0][cardIdx];
+    if (jobSegs[cardIdx]) return jobSegs[cardIdx];
     return null;
   }
 
-  window.openJobTimestampEditorForCard = function(card, cardIdx) {
+  window.openJobSegmentEditor = function(card, cardIdx) {
     try {
-      var target = findSessionForCard(card, cardIdx);
-      if (!target) return;
+      var seg = findMatchingSegment(card, cardIdx);
+      if (!seg) return;
 
-      var existingModal = document.getElementById("waynmar-job-ts-modal");
-      if (existingModal) existingModal.remove();
+      var old = document.getElementById("waynmar-job-seg-editor");
+      if (old) old.remove();
 
-      var startVal = toLocalInputVal(target.startedAt);
-      var endVal = target.isLive ? "" : toLocalInputVal(target.endedAt);
-      var lunchVal = Number(target.breakMinutes || 0);
+      var startVal = toLocalInputVal(seg.startedAt);
+      var endVal = seg.endedAt ? toLocalInputVal(seg.endedAt) : "";
+      var lunchVal = Number(seg.breakMinutes || 0);
 
-      var modal = document.createElement("div");
-      modal.id = "waynmar-job-ts-modal";
-      modal.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.78);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
-      modal.innerHTML =
+      var wrap = document.createElement("div");
+      wrap.id = "waynmar-job-seg-editor";
+      wrap.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.8);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
+      wrap.innerHTML =
         '<div style="background:#FFFFFF;color:#0D1014;border:2px solid #0D1014;max-width:420px;width:100%;padding:14px;font-family:sans-serif;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
             '<strong style="font-size:13px;">EDIT JOB CLOCKING TIMESTAMPS</strong>' +
-            '<button type="button" id="w-ts-close" style="background:#0D1014;color:#FFFFFF;border:none;padding:5px 10px;font-weight:900;cursor:pointer;">X</button>' +
+            '<button type="button" id="w-seg-x" style="background:#0D1014;color:#FFFFFF;border:none;padding:5px 10px;font-weight:900;cursor:pointer;">X</button>' +
           '</div>' +
           '<div style="margin-bottom:8px;">' +
             '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">CLOCK ON (START)</label>' +
-            '<input id="w-ts-start" type="datetime-local" value="' + startVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
+            '<input id="w-seg-start" type="datetime-local" value="' + startVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
           '</div>' +
           '<div style="margin-bottom:8px;">' +
             '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">CLOCK OFF (FINISH)</label>' +
-            '<input id="w-ts-end" type="datetime-local" value="' + endVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
+            '<input id="w-seg-end" type="datetime-local" value="' + endVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
           '</div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">' +
             '<div>' +
               '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">LUNCH (MINS)</label>' +
-              '<input id="w-ts-lunch" type="number" min="0" value="' + lunchVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
+              '<input id="w-seg-lunch" type="number" min="0" value="' + lunchVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
             '</div>' +
             '<div>' +
               '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">NET HRS</label>' +
-              '<input id="w-ts-net" type="number" step="0.01" min="0" readonly style="width:100%;padding:8px;border:1.5px solid #0D1014;background:#F1F5F9;font-weight:800;" />' +
+              '<input id="w-seg-net" type="number" step="0.01" min="0" readonly style="width:100%;padding:8px;border:1.5px solid #0D1014;background:#F1F5F9;font-weight:800;" />' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;gap:8px;">' +
-            '<button type="button" id="w-ts-save" style="flex:1;background:#FFCD11;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:900;cursor:pointer;">SAVE TIMESTAMPS</button>' +
-            '<button type="button" id="w-ts-cancel" style="background:#E2E8F0;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:800;cursor:pointer;">CANCEL</button>' +
+            '<button type="button" id="w-seg-save" style="flex:1;background:#FFCD11;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:900;cursor:pointer;">SAVE TIMESTAMPS</button>' +
+            '<button type="button" id="w-seg-cancel" style="background:#E2E8F0;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:800;cursor:pointer;">CANCEL</button>' +
           '</div>' +
         '</div>';
 
-      document.body.appendChild(modal);
+      document.body.appendChild(wrap);
 
-      var sInp = document.getElementById("w-ts-start");
-      var eInp = document.getElementById("w-ts-end");
-      var lInp = document.getElementById("w-ts-lunch");
-      var nInp = document.getElementById("w-ts-net");
+      var sInp = document.getElementById("w-seg-start");
+      var eInp = document.getElementById("w-seg-end");
+      var lInp = document.getElementById("w-seg-lunch");
+      var nInp = document.getElementById("w-seg-net");
 
-      function recalcPreview() {
+      function calcHrs() {
         var sMs = Date.parse(sInp.value);
         var eMs = eInp.value ? Date.parse(eInp.value) : Date.now();
         var bMin = Math.max(0, parseFloat(lInp.value) || 0);
         if (!isNaN(sMs) && !isNaN(eMs) && eMs >= sMs) {
-          var netMin = Math.max(0, (eMs - sMs) / 60000 - bMin);
-          nInp.value = (netMin / 60).toFixed(2);
+          nInp.value = (Math.max(0, (eMs - sMs) / 60000 - bMin) / 60).toFixed(2);
         } else {
           nInp.value = "0.00";
         }
       }
-      recalcPreview();
-      sInp.addEventListener("change", recalcPreview);
-      eInp.addEventListener("change", recalcPreview);
-      lInp.addEventListener("input", recalcPreview);
+      calcHrs();
+      sInp.addEventListener("change", calcHrs);
+      eInp.addEventListener("change", calcHrs);
+      lInp.addEventListener("input", calcHrs);
 
-      function closeModal() { if (modal && modal.parentNode) modal.parentNode.removeChild(modal); }
-      document.getElementById("w-ts-close").addEventListener("click", function(ev) { ev.stopPropagation(); closeModal(); }, true);
-      document.getElementById("w-ts-cancel").addEventListener("click", function(ev) { ev.stopPropagation(); closeModal(); }, true);
-      document.getElementById("w-ts-save").addEventListener("click", function(ev) {
+      function dismiss() { if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap); }
+      document.getElementById("w-seg-x").addEventListener("click", function(ev) { ev.preventDefault(); ev.stopPropagation(); dismiss(); }, true);
+      document.getElementById("w-seg-cancel").addEventListener("click", function(ev) { ev.preventDefault(); ev.stopPropagation(); dismiss(); }, true);
+      document.getElementById("w-seg-save").addEventListener("click", function(ev) {
+        ev.preventDefault();
         ev.stopPropagation();
-        var nextStart = fromLocalInputVal(sInp.value, target.startedAt);
+        var nextStart = fromLocalInputVal(sInp.value, seg.startedAt);
         var nextBreak = Math.max(0, parseFloat(lInp.value) || 0);
-        target.startedAt = nextStart;
-        target.breakMinutes = nextBreak;
+        seg.startedAt = nextStart;
+        seg.breakMinutes = nextBreak;
         if (eInp.value) {
-          var nextEnd = fromLocalInputVal(eInp.value, target.endedAt);
-          target.endedAt = nextEnd;
-          target.isLive = false;
+          var nextEnd = fromLocalInputVal(eInp.value, seg.endedAt);
+          seg.endedAt = nextEnd;
           if (nextStart && nextEnd && nextEnd >= nextStart) {
-            target.netHours = Number((Math.max(0, (nextEnd - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
+            seg.netHours = Number((Math.max(0, (nextEnd - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
           }
-        } else if (target.endedAt && !target.isLive) {
-          var eMs2 = typeof target.endedAt === "number" ? target.endedAt : Date.parse(target.endedAt);
+        } else if (seg.endedAt) {
+          var eMs2 = typeof seg.endedAt === "number" ? seg.endedAt : Date.parse(seg.endedAt);
           if (nextStart && !isNaN(eMs2) && eMs2 >= nextStart) {
-            target.netHours = Number((Math.max(0, (eMs2 - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
+            seg.netHours = Number((Math.max(0, (eMs2 - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
           }
         }
         if (typeof saveAppState === "function") saveAppState();
-        if (typeof renderCurrentTab === "function") renderCurrentTab();
-        closeModal();
+        dismiss();
+        if (typeof openJobHub === "function" && typeof openJobHubId === "string" && openJobHubId) {
+          setTimeout(function() { openJobHub(openJobHubId, "sessions"); }, 40);
+        } else if (typeof renderCurrentTab === "function") {
+          renderCurrentTab();
+        }
       }, true);
     } catch (_) {}
   };
 
-  function injectTimestampEditButtons() {
+  function attachEditButtons() {
     try {
-      var headings = document.querySelectorAll("div");
-      for (var i = 0; i < headings.length; i++) {
-        var hEl = headings[i];
-        if ((hEl.textContent || "").trim() === "EXACT CLOCK-ON / CLOCK-OFF TIMESTAMPS" && hEl.nextElementSibling) {
-          var cards = hEl.nextElementSibling.children;
+      var divs = document.querySelectorAll("div");
+      for (var i = 0; i < divs.length; i++) {
+        var d = divs[i];
+        if ((d.textContent || "").trim() === "EXACT CLOCK-ON / CLOCK-OFF TIMESTAMPS" && d.nextElementSibling) {
+          var cards = d.nextElementSibling.children;
           for (var c = 0; c < cards.length; c++) {
             var card = cards[c];
-            if (card.querySelector(".w-ts-edit-btn")) continue;
+            if (card.querySelector(".w-seg-edit-btn")) continue;
             var btn = document.createElement("button");
             btn.type = "button";
-            btn.className = "w-ts-edit-btn";
+            btn.className = "w-seg-edit-btn";
             btn.textContent = "EDIT TIMES";
-            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:20;";
+            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:30;";
             (function(cardRef, idx) {
-              var handler = function(ev) {
+              var onTap = function(ev) {
                 ev.preventDefault();
                 ev.stopPropagation();
                 ev.stopImmediatePropagation();
-                window.openJobTimestampEditorForCard(cardRef, idx);
+                window.openJobSegmentEditor(cardRef, idx);
               };
-              btn.addEventListener("pointerdown", handler, true);
-              btn.addEventListener("click", handler, true);
+              btn.addEventListener("click", onTap, true);
             })(card, c);
             card.appendChild(btn);
           }
@@ -8474,11 +8452,11 @@ setTimeout(function(){
     } catch (_) {}
   }
 
-  document.addEventListener("click", function() { setTimeout(injectTimestampEditButtons, 80); }, true);
+  document.addEventListener("click", function() { setTimeout(attachEditButtons, 90); }, true);
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { setTimeout(injectTimestampEditButtons, 150); }, { once: true });
+    document.addEventListener("DOMContentLoaded", function() { setTimeout(attachEditButtons, 160); }, { once: true });
   } else {
-    setTimeout(injectTimestampEditButtons, 150);
+    setTimeout(attachEditButtons, 160);
   }
 })();
 </script>
