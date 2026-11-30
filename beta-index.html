@@ -5525,17 +5525,14 @@ window.importVisionLinkCsvText=function(txt){
 
 
 
-<!-- WAYNMAR_SYNC_SAFE_REL_START -->
-<script id="waynmar-sync-safe-rel-js">
+<!-- WAYNMAR_DEEP_SHIFT_109_START -->
+<script id="waynmar-deep-shift-109-js">
 (function() {
-  if (window.__waynmarSyncSafeRelInit) return;
-  window.__waynmarSyncSafeRelInit = true;
+  if (window.__waynmarDeepShift109) return;
+  window.__waynmarDeepShift109 = true;
   var REL = {"versionCode":11,"versionName":"1.09 beta","channel":"beta","latestUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","stableHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","apkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
-  var IS_BETA = true;
-  var CHANNEL_KEY = "waynmar_channel_v1";
-  var BUNDLE_KEY = "waynmar_channel_bundle_v1";
-  var timer = null;
-  var applying = false;
+  var uiTimer = null;
+  var calcTimer = null;
 
   function isNativeApk() {
     try {
@@ -5544,167 +5541,313 @@ window.importVisionLinkCsvText=function(txt){
     } catch (_) { return false; }
   }
 
-  function isWebBrowser() {
+  function isDevUser() {
     try {
-      if (isNativeApk()) return false;
-      return /^https?:/i.test(window.location.protocol || "");
-    } catch (_) { return false; }
-  }
-
-  function isDevAccount() {
-    try {
-      var txt = (document.body && document.body.innerText) || "";
-      if (/OPS_DEV|LEAD OPS\s*&\s*DEV/i.test(txt)) return true;
+      var t = (document.body && document.body.innerText) || "";
+      if (/OPS_DEV|LEAD OPS\s*&\s*DEV/i.test(t)) return true;
       return /OPS_DEV|LEAD OPS/i.test(JSON.stringify(localStorage || {}));
     } catch (_) { return false; }
   }
 
-  function safeWriteBundle(htmlStr) {
-    if (applying || !htmlStr || htmlStr.length < 500) return;
-    applying = true;
+  function returnToStable108(statusEl) {
+    if (statusEl) statusEl.textContent = "Restoring 1.08 stable...";
     try {
-      document.open();
-      document.write(htmlStr);
-      document.close();
-    } catch (_) {
-      applying = false;
+      localStorage.removeItem("waynmar_channel_v1");
+      localStorage.removeItem("waynmar_channel_bundle_v1");
+      localStorage.removeItem("waynmar_apk_ota_html_v1");
+      localStorage.removeItem("waynmar_apk_ota_ver_v1");
+    } catch (_) {}
+    fetch(REL.stableHtmlUrl + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function(html) {
+        if (!html || html.length < 500) { window.location.reload(); return; }
+        document.open();
+        document.write(html);
+        document.close();
+      })
+      .catch(function() { window.location.reload(); });
+  }
+
+  function parseMins(raw) {
+    if (!raw) return null;
+    var s = String(raw).trim().toLowerCase();
+    var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/);
+    if (m12) {
+      var hr = parseInt(m12[1], 10), mn = parseInt(m12[2], 10);
+      if (m12[3] === "pm" && hr < 12) hr += 12;
+      if (m12[3] === "am" && hr === 12) hr = 0;
+      if (hr >= 0 && hr <= 24 && mn >= 0 && mn < 60) return hr * 60 + mn;
+    }
+    var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (m24) {
+      var h24 = parseInt(m24[1], 10), m24m = parseInt(m24[2], 10);
+      if (h24 >= 0 && h24 <= 24 && m24m >= 0 && m24m < 60) return h24 * 60 + m24m;
+    }
+    return null;
+  }
+
+  function minsToLabel(mins) {
+    var m = ((mins % 1440) + 1440) % 1440;
+    var h24 = Math.floor(m / 60);
+    var min = m % 60;
+    var ap = h24 >= 12 ? "pm" : "am";
+    var h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    return h12 + ":" + (min < 10 ? "0" + min : String(min)) + " " + ap;
+  }
+
+  function populateOptions(sel, refSel, defaultVal) {
+    if (!sel) return;
+    var list = [];
+    if (refSel && refSel.options && refSel.options.length > 0) {
+      for (var i = 0; i < refSel.options.length; i++) list.push(refSel.options[i].value);
+    }
+    if (list.length === 0) {
+      for (var k = 0; k < 1440; k++) list.push(minsToLabel(k));
+    }
+    if (sel.options.length !== list.length) {
+      sel.innerHTML = "";
+      for (var j = 0; j < list.length; j++) {
+        var opt = document.createElement("option");
+        opt.value = list[j];
+        opt.textContent = list[j];
+        sel.appendChild(opt);
+      }
+    }
+    if (defaultVal && !sel.dataset.userPicked) {
+      sel.value = defaultVal;
     }
   }
 
-  function switchApkChannel(targetChannel, statusEl) {
-    if (!isNativeApk() || applying) return;
-    var fetchUrl = targetChannel === "beta" ? REL.betaHtmlUrl : REL.stableHtmlUrl;
-    if (statusEl) statusEl.textContent = "Fetching " + (targetChannel === "beta" ? "1.09 beta" : "1.08 stable") + "...";
-    fetch(fetchUrl + "?t=" + Date.now(), { cache: "no-store" })
-      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
-      .then(function(html) {
-        if (!html || html.length < 500) throw new Error("Empty bundle");
-        try {
-          localStorage.setItem(CHANNEL_KEY, targetChannel);
-          if (targetChannel === "beta") {
-            localStorage.setItem(BUNDLE_KEY, html);
-          } else {
-            localStorage.removeItem(BUNDLE_KEY);
-          }
-        } catch (_) {}
-        if (statusEl) statusEl.textContent = "Applying " + (targetChannel === "beta" ? "1.09 beta" : "1.08 stable") + "...";
-        safeWriteBundle(html);
-      })
-      .catch(function(err) {
-        if (statusEl) statusEl.textContent = "Update error: " + (err && err.message ? err.message : "network");
-      });
+  function writeValue(el, val) {
+    if (!el) return;
+    if (el.tagName === "INPUT") {
+      el.setAttribute("step", "0.01");
+      el.setAttribute("min", "0");
+    }
+    if (String(el.value) === String(val)) return;
+    var desc = el.tagName === "INPUT"
+      ? Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")
+      : Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value");
+    if (desc && typeof desc.set === "function") desc.set.call(el, String(val));
+    else el.value = String(val);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function restoreSavedBetaIfSelected() {
-    if (!isNativeApk() || IS_BETA || applying) return;
-    try {
-      if (localStorage.getItem(CHANNEL_KEY) === "beta" && isDevAccount()) {
-        var cached = localStorage.getItem(BUNDLE_KEY) || "";
-        if (cached.length > 500) {
-          safeWriteBundle(cached);
+  function findShiftModalRoot() {
+    var nodes = document.querySelectorAll("div, section, form, dialog");
+    var best = null;
+    var bestArea = Infinity;
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      var txt = el.textContent || "";
+      if (/SHIFT\s*EDIT/i.test(txt) && /START\s*TIME/i.test(txt) && /FINISH\s*TIME/i.test(txt) && /NET\s*HOURS/i.test(txt)) {
+        var r = el.getBoundingClientRect();
+        var area = Math.max(1, r.width * r.height);
+        if (r.width > 0 && r.height > 0 && area < bestArea) {
+          bestArea = area;
+          best = el;
         }
       }
+    }
+    return best;
+  }
+
+  function findControlByLabel(root, pattern, tagFilter) {
+    var els = root.querySelectorAll(tagFilter);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.id && el.id.indexOf("waynmar-ds-") === 0) continue;
+      var boxText = "";
+      var p = el.parentElement;
+      for (var up = 0; up < 3 && p; up++) {
+        boxText = (p.textContent || "") + " " + boxText;
+        if (pattern.test(boxText)) return el;
+        p = p.parentElement;
+      }
+    }
+    return null;
+  }
+
+  function applyDeepShiftCalc() {
+    try {
+      var modal = findShiftModalRoot();
+      if (!modal) return;
+
+      var startSel = findControlByLabel(modal, /START\s*TIME/i, "select");
+      var finishSel = findControlByLabel(modal, /FINISH\s*TIME/i, "select");
+      var lunchInp = findControlByLabel(modal, /LUNCH\s*\(MINS\)|LUNCH/i, "input");
+      var netInp = findControlByLabel(modal, /NET\s*HOURS/i, "input");
+
+      if (!startSel || !finishSel || !netInp) return;
+
+      if (lunchInp) {
+        lunchInp.setAttribute("type", "hidden");
+        lunchInp.style.display = "none";
+        if (lunchInp.parentElement) lunchInp.parentElement.style.display = "none";
+      }
+
+      var boxId = "waynmar-ds-lunch-box";
+      var box = document.getElementById(boxId);
+      if (!box) {
+        box = document.createElement("div");
+        box.id = boxId;
+        box.style.cssText = "grid-column:1 / -1;background:#F8FAFC;border:1.5px solid #0D1014;border-radius:2px;padding:8px 10px;margin:6px 0;";
+        box.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+            '<span style="font-size:10px;font-weight:900;color:#0D1014;">LUNCH BREAK</span>' +
+            '<label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:900;color:#0D1014;cursor:pointer;">' +
+              '<input type="checkbox" id="waynmar-ds-lunch-chk" style="width:16px;height:16px;cursor:pointer;">' +
+              '<span id="waynmar-ds-lunch-lbl">NO</span>' +
+            '</label>' +
+          '</div>' +
+          '<div id="waynmar-ds-lunch-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+            '<div>' +
+              '<div style="font-size:9px;font-weight:800;color:#334155;margin-bottom:2px;">LUNCH START</div>' +
+              '<select id="waynmar-ds-lunch-start" style="width:100%;padding:6px;border:1px solid #0D1014;background:#FFFFFF;color:#0D1014;font-size:11px;font-weight:700;"></select>' +
+            '</div>' +
+            '<div>' +
+              '<div style="font-size:9px;font-weight:800;color:#334155;margin-bottom:2px;">LUNCH FINISH</div>' +
+              '<select id="waynmar-ds-lunch-finish" style="width:100%;padding:6px;border:1px solid #0D1014;background:#FFFFFF;color:#0D1014;font-size:11px;font-weight:700;"></select>' +
+            '</div>' +
+          '</div>' +
+          '<div id="waynmar-ds-lunch-summary" style="font-size:10px;font-weight:800;color:#0F172A;margin-top:6px;">No lunch break (0 mins)</div>';
+
+        var anchor = netInp.parentElement && netInp.parentElement.parentElement ? netInp.parentElement.parentElement : netInp.parentElement;
+        if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(box, anchor.nextSibling);
+        else modal.appendChild(box);
+      }
+
+      var chk = document.getElementById("waynmar-ds-lunch-chk");
+      var lbl = document.getElementById("waynmar-ds-lunch-lbl");
+      var lStart = document.getElementById("waynmar-ds-lunch-start");
+      var lFinish = document.getElementById("waynmar-ds-lunch-finish");
+      var lRow = document.getElementById("waynmar-ds-lunch-row");
+      var sumEl = document.getElementById("waynmar-ds-lunch-summary");
+
+      if (!chk.dataset.bound) {
+        chk.dataset.bound = "1";
+        var initMins = lunchInp ? (parseFloat(lunchInp.value) || 0) : 0;
+        chk.checked = initMins > 0;
+        populateOptions(lStart, startSel, "12:00 pm");
+        populateOptions(lFinish, finishSel, "12:30 pm");
+        chk.addEventListener("change", function() { queueCalc(0); });
+        lStart.addEventListener("change", function() { lStart.dataset.userPicked = "1"; queueCalc(0); });
+        lFinish.addEventListener("change", function() { lFinish.dataset.userPicked = "1"; queueCalc(0); });
+      } else {
+        populateOptions(lStart, startSel, "12:00 pm");
+        populateOptions(lFinish, finishSel, "12:30 pm");
+      }
+
+      var hasLunch = !!chk.checked;
+      if (lbl) lbl.textContent = hasLunch ? "YES" : "NO";
+      if (lRow) {
+        lRow.style.opacity = hasLunch ? "1" : "0.45";
+        lStart.disabled = !hasLunch;
+        lFinish.disabled = !hasLunch;
+      }
+
+      var lunchMins = 0;
+      if (hasLunch) {
+        var lsM = parseMins(lStart.value);
+        var lfM = parseMins(lFinish.value);
+        if (lsM !== null && lfM !== null) {
+          var dL = lfM - lsM;
+          if (dL < 0) dL += 1440;
+          lunchMins = dL;
+        }
+      }
+      if (lunchInp) writeValue(lunchInp, String(lunchMins));
+
+      var sM = parseMins(startSel.value);
+      var fM = parseMins(finishSel.value);
+      var netStr = "0.00";
+      if (sM !== null && fM !== null) {
+        var dS = fM - sM;
+        if (dS < 0) dS += 1440;
+        netStr = (Math.max(0, dS - lunchMins) / 60).toFixed(2);
+      }
+
+      if (sumEl) {
+        sumEl.textContent = hasLunch
+          ? ("Lunch: " + lunchMins + " mins (" + (lunchMins / 60).toFixed(2) + "h) | Net: " + netStr + "h")
+          : ("No lunch break (0 mins) | Net: " + netStr + "h");
+      }
+      writeValue(netInp, netStr);
     } catch (_) {}
   }
 
-  function downloadApk(ev) {
-    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-    var a = document.createElement("a");
-    a.href = REL.apkUrl;
-    a.setAttribute("download", "waynmar-ops.apk");
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 250);
+  function queueCalc(delay) {
+    if (calcTimer) clearTimeout(calcTimer);
+    calcTimer = setTimeout(function() {
+      applyDeepShiftCalc();
+      setTimeout(applyDeepShiftCalc, 80);
+    }, typeof delay === "number" ? delay : 20);
   }
 
-  function renderBar() {
-    timer = null;
+  function renderBetaBanner() {
+    uiTimer = null;
     try {
-      if (!document.body || applying) return;
-      var nativeApp = isNativeApk();
-      var webApp = isWebBrowser();
-
-      var btns = document.querySelectorAll("button, a");
-      for (var i = 0; i < btns.length; i++) {
-        var b = btns[i];
-        if (!b || (b.id && b.id.indexOf("waynmar-ch-") === 0)) continue;
-        var lbl = (b.textContent || "").replace(/\s+/g, " ").trim();
-        if (nativeApp && (/^SYNC\s*QR$/i.test(lbl) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(lbl))) {
-          b.style.setProperty("display", "none", "important");
-        } else if (webApp && (/^SYNC\s*QR$/i.test(lbl) || b.getAttribute("data-wqr") === "1")) {
-          b.setAttribute("data-wqr", "1");
-          b.textContent = "DOWNLOAD LATEST STABLE";
-          b.style.setProperty("background", "#FFCD11", "important");
-          b.style.setProperty("color", "#0D1014", "important");
-          b.style.setProperty("border", "2px solid #0D1014", "important");
-          b.style.setProperty("font-weight", "900", "important");
-          b.onclick = downloadApk;
+      if (!document.body) return;
+      if (isNativeApk()) {
+        var btns = document.querySelectorAll("button, a");
+        for (var i = 0; i < btns.length; i++) {
+          var b = btns[i];
+          if (!b || b.id === "waynmar-ds-return-btn") continue;
+          var lbl = (b.textContent || "").replace(/\s+/g, " ").trim();
+          if (/^SYNC\s*QR$/i.test(lbl) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(lbl)) {
+            b.style.setProperty("display", "none", "important");
+          }
         }
       }
-
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var barId = "waynmar-ch-bar";
+      var barId = "waynmar-ds-beta-bar";
       var bar = document.getElementById(barId);
       if (!inOps) {
         if (bar) bar.remove();
-        return;
-      }
-
-      var devMode = isDevAccount();
-      var btnHtml = "";
-      if (nativeApp && devMode) {
-        if (IS_BETA) {
-          btnHtml = '<button type="button" id="waynmar-ch-switch-btn" style="background:#334155;color:#F8FAFC;border:1px solid #94A3B8;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">RETURN TO STABLE 1.08</button>';
-        } else {
-          btnHtml = '<button type="button" id="waynmar-ch-switch-btn" style="background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;">TEST BETA 1.09</button>';
+      } else {
+        var showRet = isNativeApk() && isDevUser();
+        var nextHtml =
+          '<div>' +
+            '<div style="font-size:11px;font-weight:900;color:#F59E0B;">1.09 BETA (BUILD 11)</div>' +
+            '<div id="waynmar-ds-ret-status" style="font-size:10px;color:#CBD5E1;margin-top:2px;">APK beta test build active</div>' +
+          '</div>' +
+          (showRet ? '<button type="button" id="waynmar-ds-return-btn" style="background:#334155;color:#F8FAFC;border:1px solid #94A3B8;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">RETURN TO STABLE 1.08</button>' : '');
+        if (!bar) {
+          bar = document.createElement("div");
+          bar.id = barId;
+          bar.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #F59E0B;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+          bar.innerHTML = nextHtml;
+          tab.insertBefore(bar, tab.firstChild);
+        } else if (bar.innerHTML !== nextHtml) {
+          bar.innerHTML = nextHtml;
         }
+        var retBtn = document.getElementById("waynmar-ds-return-btn");
+        var stNode = document.getElementById("waynmar-ds-ret-status");
+        if (retBtn) retBtn.onclick = function() { returnToStable108(stNode); };
       }
-
-      var accent = IS_BETA ? "#F59E0B" : "#22C55E";
-      var nextHtml =
-        '<div>' +
-          '<div style="font-size:11px;font-weight:900;color:' + accent + ';">' + REL.versionName.toUpperCase() + ' (BUILD ' + REL.versionCode + ')</div>' +
-          '<div id="waynmar-ch-status" style="font-size:10px;color:#CBD5E1;margin-top:2px;">' + (webApp ? 'Web app: 1.08 stable' : 'LIVE SYNC active') + '</div>' +
-        '</div>' +
-        btnHtml;
-
-      if (!bar) {
-        bar = document.createElement("div");
-        bar.id = barId;
-        bar.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid " + accent + ";border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-        bar.innerHTML = nextHtml;
-        tab.insertBefore(bar, tab.firstChild);
-      } else if (bar.innerHTML !== nextHtml) {
-        bar.style.borderColor = accent;
-        bar.innerHTML = nextHtml;
-      }
-
-      var swBtn = document.getElementById("waynmar-ch-switch-btn");
-      var stNode = document.getElementById("waynmar-ch-status");
-      if (swBtn) {
-        swBtn.onclick = function() {
-          switchApkChannel(IS_BETA ? "stable" : "beta", stNode);
-        };
-      }
+      queueCalc(30);
     } catch (_) {}
   }
 
-  function schedule() {
-    if (timer) return;
-    timer = setTimeout(renderBar, 140);
+  function queueUi() {
+    if (uiTimer) return;
+    uiTimer = setTimeout(renderBetaBanner, 120);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { restoreSavedBetaIfSelected(); schedule(); }, { once: true });
-  } else {
-    restoreSavedBetaIfSelected();
-    schedule();
-  }
-  document.addEventListener("click", schedule, true);
+    document.addEventListener("DOMContentLoaded", queueUi, { once: true });
+  } else { queueUi(); }
+  document.addEventListener("click", function() { queueUi(); queueCalc(25); }, true);
+  document.addEventListener("mousedown", function() { applyDeepShiftCalc(); }, true);
+  document.addEventListener("change", function() { queueCalc(15); }, true);
+  document.addEventListener("input", function() { queueCalc(15); }, true);
 })();
 </script>
-<!-- WAYNMAR_SYNC_SAFE_REL_END -->
+<!-- WAYNMAR_DEEP_SHIFT_109_END -->
 </body>
 </html>
