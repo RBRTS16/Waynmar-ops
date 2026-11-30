@@ -8328,8 +8328,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarMasterEditTabV2) return;
-  window.__waynmarMasterEditTabV2 = true;
+  if (window.__waynmarMasterEditTabV3) return;
+  window.__waynmarMasterEditTabV3 = true;
 
   window.__wEditToHhMm = function(ts) {
     if (ts === null || ts === undefined || ts === "") return "07:00";
@@ -8353,13 +8353,35 @@ setTimeout(function(){
     return p(Math.floor(m / 60)) + ":" + p(m % 60);
   }
 
+  function toEpochMs(val) {
+    if (typeof val === "number") return isNaN(val) ? NaN : val;
+    if (!val) return NaN;
+    var n = Number(val);
+    if (!isNaN(n) && String(val).trim() !== "") return n;
+    return Date.parse(val);
+  }
+
   function applyHhMm(baseTs, hhmm) {
     var mins = parseHhMm(hhmm);
     if (mins === null) return null;
-    var d = new Date(typeof baseTs === "number" ? baseTs : (baseTs ? Date.parse(baseTs) : Date.now()));
-    if (isNaN(d.getTime())) d = new Date();
+    var b = toEpochMs(baseTs);
+    var d = new Date(isNaN(b) ? Date.now() : b);
     d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
     return d.getTime();
+  }
+
+  function setCardStatus(card, msg, isErr) {
+    if (!card) return;
+    var stEl = card.querySelector(".w-edit-status");
+    if (!stEl) {
+      stEl = document.createElement("div");
+      stEl.className = "w-edit-status font-mono";
+      stEl.style.cssText = "margin-top:6px;font-size:11px;font-weight:800;";
+      card.appendChild(stEl);
+    }
+    stEl.style.color = isErr ? "#DC2626" : "#00738A";
+    stEl.textContent = msg;
+    if (typeof toast === "function") toast(msg, isErr ? "err" : "info");
   }
 
   function getPayrollBounds(baseMs, userId, userName) {
@@ -8376,7 +8398,7 @@ setTimeout(function(){
       var samePerson = (userId && x.userId === userId) || (userName && x.userName === userName);
       if (!samePerson) return false;
       if (x.date === dayKey) return true;
-      var ms = x.clockInAt ? (typeof x.clockInAt === "number" ? x.clockInAt : Date.parse(x.clockInAt)) : NaN;
+      var ms = toEpochMs(x.clockInAt);
       if (!isNaN(ms)) {
         var sd = new Date(ms);
         return (sd.getFullYear() + "-" + p(sd.getMonth() + 1) + "-" + p(sd.getDate())) === dayKey;
@@ -8393,19 +8415,35 @@ setTimeout(function(){
 
   function hasSamePersonOverlap(segId, origStart, userId, userName, startMs, endMs) {
     if (typeof state === "undefined" || !state || !Array.isArray(state.jobSessionLogs)) return false;
+    var origMs = toEpochMs(origStart);
     for (var i = 0; i < state.jobSessionLogs.length; i++) {
       var other = state.jobSessionLogs[i];
       if (!other) continue;
-      if ((segId && String(other.id) === String(segId)) || (origStart && String(other.startedAt) === String(origStart))) continue;
+      var oMs = toEpochMs(other.startedAt);
+      if (segId && String(other.id) === String(segId)) continue;
+      if (!isNaN(origMs) && !isNaN(oMs) && Math.abs(oMs - origMs) < 1000) continue;
       var samePerson = (userId && other.userId === userId) || (userName && other.userName === userName);
       if (!samePerson) continue;
-      var oS = typeof other.startedAt === "number" ? other.startedAt : Date.parse(other.startedAt);
-      if (isNaN(oS)) continue;
-      var oE = other.endedAt ? (typeof other.endedAt === "number" ? other.endedAt : Date.parse(other.endedAt)) : Date.now();
-      if (isNaN(oE) || oE < oS) oE = oS;
-      if (startMs < oE && endMs > oS) return true;
+      if (isNaN(oMs)) continue;
+      var oE = other.endedAt ? toEpochMs(other.endedAt) : Date.now();
+      if (isNaN(oE) || oE < oMs) oE = oMs;
+      if (startMs < oE && endMs > oMs) return true;
     }
     return false;
+  }
+
+  function persistLocalAndCloud() {
+    try {
+      if (typeof state !== "undefined" && state && typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
+    } catch (_) {}
+    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
+    try {
+      if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
+        pushStateToFirestore().catch(function() {});
+      }
+    } catch (_) {}
   }
 
   function handleMasterSave(card) {
@@ -8424,42 +8462,46 @@ setTimeout(function(){
     var eEl = card.querySelector(".w-edit-end");
     var sMins = parseHhMm(sEl && sEl.value);
     if (sMins === null) {
-      if (typeof toast === "function") toast("Enter valid CLOCK ON (HH:MM)", "err");
+      setCardStatus(card, "Invalid CLOCK ON time (HH:MM)", true);
       return;
     }
 
     var hasEnd = !!(eEl && String(eEl.value || "").trim() !== "");
     var eMins = hasEnd ? parseHhMm(eEl.value) : null;
     if (hasEnd && eMins === null) {
-      if (typeof toast === "function") toast("Enter valid CLOCK OFF (HH:MM)", "err");
+      setCardStatus(card, "Invalid CLOCK OFF time (HH:MM)", true);
       return;
     }
     if (hasEnd && eMins < sMins) {
-      if (typeof toast === "function") toast("CLOCK OFF must be after CLOCK ON", "err");
+      setCardStatus(card, "CLOCK OFF must be after CLOCK ON", true);
       return;
     }
 
-    var baseMs = origStart ? (isNaN(Number(origStart)) ? Date.parse(origStart) : Number(origStart)) : Date.now();
+    var baseMs = toEpochMs(origStart);
     if (isNaN(baseMs)) baseMs = Date.now();
 
     var bounds = getPayrollBounds(baseMs, userId, userName);
     if (sMins < bounds.startMins || sMins > bounds.endMins || (hasEnd && (eMins < bounds.startMins || eMins > bounds.endMins))) {
-      if (typeof toast === "function") toast("Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")", "err");
+      setCardStatus(card, "Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")", true);
       return;
     }
 
     var nextStartMs = applyHhMm(baseMs, sEl.value);
     var nextEndMs = hasEnd ? applyHhMm(baseMs, eEl.value) : null;
-    var checkEndMs = nextEndMs !== null ? nextEndMs : (origEnd ? (isNaN(Number(origEnd)) ? Date.parse(origEnd) : Number(origEnd)) : (isLive ? Date.now() : nextStartMs));
+    var checkEndMs = nextEndMs !== null ? nextEndMs : (origEnd ? toEpochMs(origEnd) : (isLive ? Date.now() : nextStartMs));
     if (isNaN(checkEndMs)) checkEndMs = nextStartMs;
 
     if (hasSamePersonOverlap(segId, origStart, userId, userName, nextStartMs, checkEndMs)) {
-      if (typeof toast === "function") toast("Overlaps another timestamp for " + (userName || "this person"), "err");
+      setCardStatus(card, "Overlaps another timestamp for " + (userName || "this person"), true);
       return;
     }
 
+    var origMs = toEpochMs(origStart);
     var rec = state.jobSessionLogs.find(function(x) {
-      return x && ((segId && String(x.id) === segId) || (origStart && String(x.startedAt) === origStart && (!jobId || x.jobId === jobId)));
+      if (!x) return false;
+      if (segId && String(x.id) === segId) return true;
+      var xMs = toEpochMs(x.startedAt);
+      return (!isNaN(origMs) && !isNaN(xMs) && Math.abs(xMs - origMs) < 1000 && (!jobId || x.jobId === jobId));
     });
 
     if (!rec) {
@@ -8486,17 +8528,14 @@ setTimeout(function(){
       rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
     }
 
-    if (typeof saveAppState === "function") {
-      saveAppState();
-    } else {
-      try { localStorage.setItem("waynmar_cat_kobelco_v8", JSON.stringify(state)); } catch (_) {}
-    }
+    card.setAttribute("data-orig-start", String(rec.startedAt));
+    if (rec.endedAt) card.setAttribute("data-orig-end", String(rec.endedAt));
+    var hrsBadge = card.querySelector(".badge-chip");
+    if (hrsBadge && rec.netHours != null) hrsBadge.textContent = Number(rec.netHours || 0).toFixed(2) + " HRS";
 
-    if (typeof toast === "function") toast("Saved & synced to cloud");
+    persistLocalAndCloud();
+    setCardStatus(card, "Saved locally & synced to cloud", false);
     if (typeof renderCurrentTab === "function") renderCurrentTab();
-    if (typeof openJobHubModal === "function" && jobId) {
-      setTimeout(function() { openJobHubModal(jobId, "edit"); }, 35);
-    }
   }
 
   document.addEventListener("click", function(ev) {
