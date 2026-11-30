@@ -7711,58 +7711,7 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_UPDATE_PROMPT_END -->
-<!-- WAYNMAR_VER_BADGE_START -->
-<script id="waynmar-ver-badge-js">
-(function() {
-  if (window.__waynmarVerBadgeActive) return;
-  window.__waynmarVerBadgeActive = true;
-  var VER_CODE = 1;
-  var VER_NAME = "1.0";
 
-  function injectVersionBanner() {
-    var tab = document.getElementById("tab-content");
-    if (!tab) return;
-    var isOpsTab = !!(
-      tab.querySelector("#fb-project-id") ||
-      /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS|FIREBASE\s+SYNC/i.test(tab.textContent || "")
-    );
-    if (!isOpsTab) return;
-    if (document.getElementById("waynmar-settings-ver-banner")) return;
-
-    var bar = document.createElement("div");
-    bar.id = "waynmar-settings-ver-banner";
-    bar.style.cssText = "background:#0D1014;color:#FFFFFF;border:1.5px solid #FFCD11;border-radius:2px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-    bar.innerHTML = "<div>" +
-      "<div style=\"font-size:10px;font-weight:900;color:#FFCD11;letter-spacing:0.5px;\">INSTALLED APP VERSION</div>" +
-      "<div class=\"font-mono\" style=\"font-size:13px;font-weight:800;color:#FFFFFF;margin-top:1px;\">v" + VER_NAME + " (Build " + VER_CODE + ")</div>" +
-      "</div>" +
-      "<button type=\"button\" id=\"waynmar-manual-upd-btn\" style=\"background:#0099B8;color:#FFFFFF;border:none;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;\">CHECK UPDATE</button>";
-
-    var firstWrap = tab.firstElementChild;
-    if (firstWrap && firstWrap.tagName === "DIV" && firstWrap.children.length > 0) {
-      firstWrap.insertBefore(bar, firstWrap.firstChild);
-    } else {
-      tab.insertBefore(bar, tab.firstChild);
-    }
-  }
-
-  document.addEventListener("click", function(ev) {
-    var t = ev && ev.target;
-    if (t && t.id === "waynmar-manual-upd-btn") {
-      ev.preventDefault();
-      if (typeof window.waynmarCheckForAppUpdate === "function") {
-        window.waynmarCheckForAppUpdate(true);
-      }
-      return;
-    }
-    setTimeout(injectVersionBanner, 60);
-  }, false);
-
-  setInterval(injectVersionBanner, 900);
-  setTimeout(injectVersionBanner, 200);
-})();
-</script>
-<!-- WAYNMAR_VER_BADGE_END -->
 
 
 
@@ -7816,14 +7765,25 @@ setTimeout(function(){
 </script>
 <!-- WAYNMAR_CHK_BRIDGE_END -->
 
+
+
 <!-- WAYNMAR_BETA_STABLE_START -->
 <script id="waynmar-beta-stable-js">
 (function() {
-  if (window.__waynmarInAppUpdaterActive) return;
-  window.__waynmarInAppUpdaterActive = true;
-  var BUILD_CFG = {"versionCode":5,"versionLabel":"1.03","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html"};
-  var FULL_VER = "1.03 stable";
-  var SENT_LIVE_KEY = "waynmar_live_pushed_code_v1";
+  if (window.__waynmarStableLockActive) return;
+  window.__waynmarStableLockActive = true;
+  var BUILD_CFG = {"versionCode":6,"versionLabel":"1.04","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html"};
+  var FULL_VER = "1.04 stable";
+  var lastBannerSig = "";
+  var isApplyingOta = false;
+
+  try {
+    var curCachedCode = Number(localStorage.getItem("waynmar_ota_code_v1") || "0");
+    if (curCachedCode <= Number(BUILD_CFG.versionCode)) {
+      localStorage.setItem("waynmar_ota_code_v1", String(BUILD_CFG.versionCode));
+      localStorage.setItem("waynmar_ota_ver_v1", FULL_VER);
+    }
+  } catch (_) {}
 
   function parseVerNum(v) {
     if (v == null) return 0;
@@ -7839,7 +7799,7 @@ setTimeout(function(){
   }
 
   function getActiveLabel() {
-    var cachedVer = localStorage.getItem("waynmar_ota_ver_v1");
+    var cachedVer = String(localStorage.getItem("waynmar_ota_ver_v1") || "").trim();
     var cachedCode = Number(localStorage.getItem("waynmar_ota_code_v1") || "0");
     if (cachedCode > Number(BUILD_CFG.versionCode || 0) && cachedVer) return cachedVer;
     return FULL_VER;
@@ -7861,6 +7821,8 @@ setTimeout(function(){
   }
 
   function downloadAndApplyInApp(remote, btnEl, statusEl) {
+    if (isApplyingOta) return;
+    isApplyingOta = true;
     var targetUrl = String(remote.otaHtmlUrl || BUILD_CFG.otaHtmlUrl);
     if (btnEl) { btnEl.disabled = true; btnEl.textContent = "DOWNLOADING UPDATE..."; }
     if (statusEl) { statusEl.textContent = "Downloading " + (remote.versionName || "update") + " inside app..."; }
@@ -7882,16 +7844,17 @@ setTimeout(function(){
           document.open();
           document.write(htmlText);
           document.close();
-        }, 350);
+        }, 300);
       })
       .catch(function(err) {
+        isApplyingOta = false;
         if (btnEl) { btnEl.disabled = false; btnEl.textContent = "RETRY UPDATE"; }
         if (statusEl) { statusEl.textContent = "Download failed: " + (err && err.message ? err.message : "Network error"); }
       });
   }
 
   function showInAppUpdateModal(remote) {
-    if (!isLiveStrictlyNewer(remote)) return;
+    if (isApplyingOta || !isLiveStrictlyNewer(remote)) return;
     var ov = document.getElementById("wupd-overlay");
     if (!ov) {
       ov = document.createElement("div");
@@ -7912,11 +7875,15 @@ setTimeout(function(){
     var btn = document.getElementById("wupd-self-apply-btn");
     var st = document.getElementById("wupd-inline-status");
     if (btn) {
-      btn.onclick = function() { downloadAndApplyInApp(remote, btn, st); };
+      btn.onclick = function(ev) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        downloadAndApplyInApp(remote, btn, st);
+      };
     }
   }
 
   window.waynmarCheckLiveExceeds = function() {
+    if (isApplyingOta) return;
     fetch(BUILD_CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
       .then(function(r) { return r.ok ? r.json() : null; })
       .then(function(data) { if (data) showInAppUpdateModal(data); })
@@ -7931,9 +7898,12 @@ setTimeout(function(){
     var activeLabel = getActiveLabel();
     var activeCode = getActiveCode();
     var isBeta = /beta/i.test(activeLabel);
+    var sig = activeLabel + "|" + activeCode + "|" + (isBeta ? "1" : "0");
+    var existing = document.getElementById("waynmar-settings-ver-banner");
+    if (existing && lastBannerSig === sig) return;
+    lastBannerSig = sig;
     var badgeColor = isBeta ? "#F59E0B" : "#22C55E";
     var modeNote = isBeta ? "LOCAL ONLY (NOT LIVE)" : "LIVE MANDATORY";
-    var existing = document.getElementById("waynmar-settings-ver-banner");
     var html = "<div>" +
       "<div style=\"font-size:10px;font-weight:900;color:" + badgeColor + ";letter-spacing:0.5px;\">INSTALLED VERSION • " + modeNote + "</div>" +
       "<div class=\"font-mono\" style=\"font-size:13px;font-weight:800;color:#FFFFFF;margin-top:1px;\">v" + activeLabel + " (Build " + activeCode + ")</div>" +
@@ -7942,28 +7912,27 @@ setTimeout(function(){
     if (existing) {
       existing.style.borderColor = badgeColor;
       existing.innerHTML = html;
-      return;
-    }
-    var bar = document.createElement("div");
-    bar.id = "waynmar-settings-ver-banner";
-    bar.style.cssText = "background:#0D1014;color:#FFFFFF;border:1.5px solid " + badgeColor + ";border-radius:2px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-    bar.innerHTML = html;
-    var firstWrap = tab.firstElementChild;
-    if (firstWrap && firstWrap.tagName === "DIV" && firstWrap.children.length > 0) {
-      firstWrap.insertBefore(bar, firstWrap.firstChild);
     } else {
-      tab.insertBefore(bar, tab.firstChild);
+      var bar = document.createElement("div");
+      bar.id = "waynmar-settings-ver-banner";
+      bar.style.cssText = "background:#0D1014;color:#FFFFFF;border:1.5px solid " + badgeColor + ";border-radius:2px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+      bar.innerHTML = html;
+      var firstWrap = tab.firstElementChild;
+      if (firstWrap && firstWrap.tagName === "DIV" && firstWrap.children.length > 0) {
+        firstWrap.insertBefore(bar, firstWrap.firstChild);
+      } else {
+        tab.insertBefore(bar, tab.firstChild);
+      }
     }
+    var btn = document.getElementById("waynmar-manual-upd-btn");
+    if (btn) btn.onclick = function(ev) { if (ev) { ev.preventDefault(); ev.stopPropagation(); } if (typeof window.waynmarCheckForAppUpdate === "function") window.waynmarCheckForAppUpdate(true); };
   }
 
   setTimeout(function() {
     updateSettingsBanner();
     window.waynmarCheckLiveExceeds();
   }, 1200);
-  setInterval(updateSettingsBanner, 900);
-  document.addEventListener("visibilitychange", function() {
-    if (!document.hidden) setTimeout(window.waynmarCheckLiveExceeds, 900);
-  });
+  setInterval(updateSettingsBanner, 2500);
 })();
 </script>
 <!-- WAYNMAR_BETA_STABLE_END -->
