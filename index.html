@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
+
+
+
+  <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0D1014" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -5525,146 +5528,2705 @@ window.importVisionLinkCsvText=function(txt){
 
 
 
+<!-- WAYNMAR_WHITE_FIX_START -->
+<script>(function(){
+if (window.__wmWhiteFix) return;
+window.__wmWhiteFix = true;
+function renderCrash(label, msg, line){
+  try {
+    var mount = document.body || document.documentElement;
+    if (!mount) return;
+    var box = document.getElementById("wm-crash-overlay");
+    if (!box){
+      box = document.createElement("div");
+      box.id = "wm-crash-overlay";
+      box.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:45vh;overflow:auto;z-index:2147483647;background:#450a0a;color:#fecaca;border-top:2px solid #ef4444;padding:10px;font-family:monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;";
+      mount.appendChild(box);
+    }
+    var entry = "[" + label + (line ? " L" + line : "") + "] " + msg;
+    if (box.textContent.indexOf(entry) === -1) {
+      box.textContent = box.textContent ? (box.textContent + "\n" + entry) : entry;
+    }
+  } catch (_) {}
+}
+window.addEventListener("error", function(e){
+  renderCrash("ERR", (e && e.message) || "Script error", e && e.lineno);
+});
+window.addEventListener("unhandledrejection", function(e){
+  var r = e && e.reason ? (e.reason.stack || e.reason.message || String(e.reason)) : "Unhandled promise";
+  renderCrash("PROMISE", r, 0);
+});
+setTimeout(function(){
+  try {
+    var txt = document.body && document.body.innerText ? document.body.innerText.replace(/\s+/g, " ").trim() : "";
+    if (!txt || txt === "INITIALISING FLEET TELEMETRY...") {
+      renderCrash("BOOT", "App did not mount UI. Body text: " + (txt || "[empty]"), 0);
+    }
+  } catch (_) {}
+}, 2500);
+})();</script>
+<!-- WAYNMAR_WHITE_FIX_END -->
+<!-- WAYNMAR_VL_LIVE_HOOK_START -->
+<script>
+(function(){
+  if (window.__waynmarVlLiveBound) return;
+  window.__waynmarVlLiveBound = true;
+  var KEY = "waynmar_vl_primary_capture_v1";
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
+  function syncToState(list){
+    if (!Array.isArray(list) || !list.length) return;
+    window.__vlStagedAssets = list;
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch(_){}
+    try {
+      if (typeof state === "object" && state && Array.isArray(state.machines)) {
+        var map = {};
+        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
+        state.machines.forEach(function(m){
+          if (!m) return;
+          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
+          for (var i = 0; i < ids.length; i++){
+            var hit = map[ids[i]];
+            if (hit){
+              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
+              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
+              if (hit.location) m.location = hit.location;
+              break;
+            }
+          }
+        });
+        if (typeof saveAppState === "function") saveAppState();
+        if (typeof renderAll === "function") renderAll();
+      }
+    } catch(_){}
+  }
+  window.openVisionLinkLiveCapture = async function(){
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) return;
+    if (typeof pl.addListener === "function") {
+      pl.addListener("visionlinkFeedCaptured", function(ev){
+        var payload = ev && ev.payload;
+        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
+        if (Array.isArray(payload)) syncToState(payload);
+      });
+    }
+    if (typeof pl.openPortal === "function") {
+      var res = await pl.openPortal({ url: "https://vl.cat.com" });
+      var pRes = res && res.payload;
+      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
+      if (Array.isArray(pRes)) syncToState(pRes);
+    }
+  };
+})();
+</script>
+<!-- WAYNMAR_VL_LIVE_HOOK_END -->
+<!-- WAYNMAR_VL_UNSTICK_START -->
+<script>
+(function(){
+  if (window.__waynmarUnstickReady) return;
+  window.__waynmarUnstickReady = true;
+
+  var VL_KEY = "waynmar_vl_primary_capture_v1";
+  var vlBound = false;
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+
+  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
+
+  function syncToState(list){
+    if (!Array.isArray(list) || !list.length) return;
+    window.__vlStagedAssets = list;
+    try { localStorage.setItem(VL_KEY, JSON.stringify(list)); } catch(_){}
+    try {
+      if (typeof state === "object" && state && Array.isArray(state.machines)) {
+        var map = {};
+        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
+        state.machines.forEach(function(m){
+          if (!m) return;
+          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
+          for (var i = 0; i < ids.length; i++){
+            var hit = map[ids[i]];
+            if (hit){
+              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
+              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
+              if (hit.location) m.location = hit.location;
+              break;
+            }
+          }
+        });
+        if (typeof saveAppState === "function") saveAppState();
+        if (typeof renderAll === "function") renderAll();
+      }
+    } catch(_){}
+  }
+
+  window.openVisionLinkLiveCapture = async function(){
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) return;
+    if (!vlBound && typeof pl.addListener === "function") {
+      vlBound = true;
+      pl.addListener("visionlinkFeedCaptured", function(ev){
+        var payload = ev && ev.payload;
+        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
+        if (Array.isArray(payload)) syncToState(payload);
+      });
+    }
+    if (typeof pl.openPortal === "function") {
+      var res = await pl.openPortal({ url: "https://vl.cat.com" });
+      var pRes = res && res.payload;
+      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
+      if (Array.isArray(pRes)) syncToState(pRes);
+    }
+  };
+
+  function clearStuckSplash(){
+    try {
+      var all = document.querySelectorAll("div, section, main, aside");
+      for (var i = 0; i < all.length; i++){
+        var el = all[i];
+        if (!el || !el.isConnected) continue;
+        var txt = (el.textContent || "").toUpperCase();
+        if (txt.indexOf("INITIALISING FLEET TELEMETRY") !== -1 || txt.indexOf("INITIALIZING FLEET TELEMETRY") !== -1) {
+          var target = el.closest("[id*=splash i], [id*=loader i], [id*=loading i], [class*=splash i], [class*=loader i], [class*=loading i]") || el;
+          if (target && target.parentElement && target.parentElement !== document.body && target.offsetHeight >= window.innerHeight * 0.6) {
+            target.style.display = "none";
+          } else if (target && (target.id || target.className) && /splash|loader|loading|init/i.test(String(target.id) + " " + String(target.className))) {
+            target.style.display = "none";
+          }
+        }
+      }
+      if (document.body && document.body.style && document.body.style.overflow === "hidden") {
+        document.body.style.overflow = "auto";
+      }
+      if (typeof renderAll === "function") renderAll();
+    } catch(_){}
+  }
+
+  setTimeout(clearStuckSplash, 600);
+  setTimeout(clearStuckSplash, 1800);
+  setInterval(function(){
+    if (document.body && /INITIALIS(ING|ING) FLEET TELEMETRY/i.test(document.body.innerText || "")) {
+      clearStuckSplash();
+    }
+  }, 1500);
+})();
+</script>
+<!-- WAYNMAR_VL_UNSTICK_END -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- WAYNMAR_VL_LIVE_ONLY_START -->
+<style id="waynmar-vl-live-only-css">
+  .vl-hidden-source { display: none !important; }
+  #vl-hub-live-box { display: block !important; width: 100% !important; margin: 0 0 10px 0 !important; padding: 12px !important; border-radius: 2px !important; background: #0D1014 !important; border: 1.5px solid #FFCD11 !important; color: #FFFFFF !important; font-size: 12px !important; }
+  #vl-hub-live-open-btn { display: block !important; width: 100% !important; padding: 11px 12px !important; border-radius: 2px !important; border: none !important; background: #FFCD11 !important; color: #0D1014 !important; font-weight: 800 !important; font-size: 12px !important; cursor: pointer !important; }
+  #vl-hub-live-sync-btn { display: block !important; width: 100% !important; margin-top: 8px !important; padding: 10px 12px !important; border-radius: 2px !important; border: 1.5px solid #0099B8 !important; background: #0099B8 !important; color: #FFFFFF !important; font-weight: 800 !important; font-size: 12px !important; cursor: pointer !important; }
+  #vl-hub-live-status { display: block !important; width: 100% !important; margin-top: 10px !important; font-size: 11px !important; line-height: 1.45 !important; color: #E2E8F0 !important; white-space: pre-line !important; word-break: break-word !important; }
+  #vl-hub-live-json { display: block !important; width: 100% !important; margin-top: 10px !important; max-height: 180px !important; overflow: auto !important; background: #161C24 !important; color: #86EFAC !important; padding: 8px !important; border-radius: 2px !important; font-size: 10px !important; line-height: 1.4 !important; white-space: pre-wrap !important; word-break: break-all !important; }
+</style>
+<script id="waynmar-vl-live-only-js">
+(function() {
+  if (window.__waynmarVlLiveOnlyActive) return;
+  window.__waynmarVlLiveOnlyActive = true;
+  window.__waynmarSyncBridge = true;
+
+  var PRIMARY_KEY = "waynmar_vl_primary_capture_v1";
+  var HISTORY_KEY = "waynmar_vl_capture_history_v1";
+  var listenerBound = false;
+  var isSyncing = false;
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+  window.__vlCaptureHistory = window.__vlCaptureHistory || [];
+  window.__vlHubDiag = "WebView Live Capture Only";
+
+  function safeParseArray(key) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
+  }
+
+  window.__vlStagedAssets = safeParseArray(PRIMARY_KEY);
+  window.__vlCaptureHistory = safeParseArray(HISTORY_KEY);
+
+  function normId(v) {
+    var str = String(v == null ? "" : v).trim().toUpperCase();
+    var out = "";
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      var code = ch.charCodeAt(0);
+      if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) out += ch;
+    }
+    return out;
+  }
+
+  function isNotReporting(v) {
+    var s = String(v == null ? "" : v).trim().toLowerCase();
+    return s === "" || s === "n/a" || s.indexOf("not reporting") !== -1;
+  }
+
+  function parseHoursOrNum(v) {
+    if (typeof v === "number" && !isNaN(v) && isFinite(v)) return v;
+    if (typeof v !== "string") return null;
+    var raw = v.trim();
+    if (!raw || isNotReporting(raw)) return null;
+    var numPart = raw.split(",")[0].trim();
+    if (/^-?\d{1,3}(?:\.\d{3})+$/.test(numPart)) {
+      var nThousands = Number(numPart.replace(/\./g, ""));
+      if (!isNaN(nThousands) && isFinite(nThousands)) return nThousands;
+    }
+    var cleaned = numPart.replace(/,/g, "").replace(/[^0-9.-]/g, "");
+    if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+    var n = Number(cleaned);
+    return (!isNaN(n) && isFinite(n)) ? n : null;
+  }
+
+  function numOrNull(v) {
+    if (typeof v === "number" && !isNaN(v) && isFinite(v)) return v;
+    if (typeof v === "string" && !isNotReporting(v)) {
+      var cleaned = v.split(",")[0].replace(/,/g, "").replace(/[^0-9.-]/g, "");
+      if (cleaned !== "" && cleaned !== "-" && cleaned !== ".") {
+        var n = Number(cleaned);
+        if (!isNaN(n) && isFinite(n)) return n;
+      }
+    }
+    return null;
+  }
+
+  function strOrNull(v) {
+    if (v == null || isNotReporting(v)) return null;
+    var s = String(v).trim();
+    return s ? s : null;
+  }
+
+  function extractCardTimestamp(it) {
+    if (!it || typeof it !== "object") return null;
+    var candidates = [
+      it.hoursTimestamp, it.hoursReportedAt, it.smuTimestamp, it.hoursDate, it.hoursTime,
+      it.fuelTimestamp, it.fuelReportedAt, it.locationTimestamp, it.locationReportedAt,
+      it.lastReported, it.lastReportedAt, it.reportedAt, it.cardTimestamp, it.timestamp
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (c != null && !isNotReporting(c) && String(c).trim() !== "") return String(c).trim();
+    }
+    var rawHours = it.engineHours != null ? it.engineHours : (it.smuHours != null ? it.smuHours : it.hours);
+    if (typeof rawHours === "string" && rawHours.indexOf(",") !== -1) {
+      var afterComma = rawHours.slice(rawHours.indexOf(",") + 1).trim();
+      if (afterComma && !isNotReporting(afterComma)) return afterComma;
+    }
+    return null;
+  }
+
+  function formatSyncTimestamp(tsVal) {
+    if (!tsVal) return "";
+    var raw = String(tsVal).trim();
+    var m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[;,\s]+(\d{1,2}):(\d{2})(?:\s*([AP]M|[A-Z]{2,5}))?$/i);
+    if (m) {
+      var dd = m[1].padStart(2, "0");
+      var mmIdx = Math.max(0, Math.min(11, parseInt(m[2], 10) - 1));
+      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      var yyyy = m[3];
+      var hr24 = parseInt(m[4], 10);
+      var min = m[5];
+      var suffix = m[6] ? (" " + m[6].toUpperCase()) : "";
+      var hr12 = hr24 % 12 || 12;
+      var ampm = suffix ? suffix : (hr24 >= 12 ? " PM" : " AM");
+      return dd + " " + months[mmIdx] + " " + yyyy + ", " + hr12 + ":" + min + ampm;
+    }
+    var d = new Date(raw);
+    if (isNaN(d.getTime())) return raw;
+    try {
+      return d.toLocaleString(undefined, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+    } catch (_) {
+      return d.toLocaleDateString() + " " + d.toLocaleTimeString();
+    }
+  }
+
+  function extractArray(raw) {
+    var d = raw;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (_) { return []; } }
+    if (Array.isArray(d)) return d;
+    if (d && typeof d === "object") {
+      if (d.payload !== undefined) return extractArray(d.payload);
+      if (d.detail !== undefined) return extractArray(d.detail);
+      if (d.data !== undefined && !Array.isArray(d)) {
+        var nested = extractArray(d.data);
+        if (nested.length) return nested;
+      }
+      var ks = ["assets", "machines", "fleet", "items", "data", "records", "vehicles"];
+      for (var i = 0; i < ks.length; i++) if (Array.isArray(d[ks[i]])) return d[ks[i]];
+    }
+    return [];
+  }
+
+  function normalizeLiveAssets(raw) {
+    return extractArray(raw).map(function(it) {
+      if (!it || typeof it !== "object") return null;
+      var rawSer = it.serialNumber || it.serial || it.pin || it.serialPin || it.equipmentId || it.assetId || it.id;
+      var key = normId(rawSer);
+      if (!key) return null;
+      var defVal = numOrNull(it.defLevel != null ? it.defLevel : (it.defPct != null ? it.defPct : (it.defPercent != null ? it.defPercent : it.def)));
+      return {
+        serialNumber: String(rawSer).trim().toUpperCase(),
+        engineHours: parseHoursOrNum(it.engineHours != null ? it.engineHours : (it.smuHours != null ? it.smuHours : it.hours)),
+        hoursTimestamp: extractCardTimestamp(it),
+        fuelLevel: numOrNull(it.fuelLevel != null ? it.fuelLevel : (it.fuelPct != null ? it.fuelPct : (it.fuelPercent != null ? it.fuelPercent : it.fuel))),
+        defLevel: defVal,
+        location: strOrNull(it.location != null ? it.location : (it.address != null ? it.address : it.lastLocation))
+      };
+    }).filter(Boolean);
+  }
+
+  function recordSnapshotHistory(staged) {
+    try {
+      var snap = {
+        capturedAt: new Date().toISOString(),
+        timeLabel: new Date().toLocaleTimeString(),
+        assets: JSON.parse(JSON.stringify(staged || []))
+      };
+      var hist = [snap].concat(window.__vlCaptureHistory || []).slice(0, 5);
+      window.__vlCaptureHistory = hist;
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+    } catch (_) {}
+  }
+
+  function getMachineLookupKeys(m) {
+    if (!m || typeof m !== "object") return [];
+    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
+    return [vl.serialPin, vl.serialNumber, vl.assetId, m.serialNumber, m.serial, m.pin, m.fleetNo, m.id].filter(Boolean).map(normId);
+  }
+
+  function applyLiveDataToMachine(m, item) {
+    if (!m || typeof m !== "object" || !item) return false;
+    var cardTs = item.hoursTimestamp || "";
+    var isOnline = (item.engineHours !== null) || (item.fuelLevel !== null) || (item.location !== null && item.location !== "");
+    if (!m.visionLink || typeof m.visionLink !== "object") {
+      m.visionLink = { enabled: true, serialPin: item.serialNumber, assetId: m.fleetNo || item.serialNumber, fuelPct: null, workingHours: null, idleHours: 0, batteryVolts: 24.5, defPct: null, defReported: false, location: "", lastKnownAddress: "", faultCodes: [], updatedAt: cardTs, hoursReportedAt: cardTs };
+    }
+    m.visionLink.enabled = true;
+    m.visionLink.serialPin = item.serialNumber;
+    m.visionLink.onlineStatus = isOnline ? "Online" : "Offline / Not reporting";
+    m.visionLink.hoursReportedAt = cardTs;
+    m.visionLink.updatedAt = cardTs;
+
+    if (item.engineHours !== null) {
+      m.smuHours = item.engineHours;
+      m.visionLink.workingHours = item.engineHours;
+    } else {
+      m.smuHours = null;
+      m.visionLink.workingHours = null;
+    }
+
+    if (item.fuelLevel !== null) {
+      m.visionLink.fuelPct = Math.max(0, Math.min(100, item.fuelLevel));
+      m.visionLink.lowFuelAlert = m.visionLink.fuelPct < 30;
+    } else {
+      m.visionLink.fuelPct = null;
+      m.visionLink.lowFuelAlert = false;
+    }
+
+    if (item.defLevel !== null && item.defLevel > 0) {
+      m.visionLink.defPct = Math.max(0, Math.min(100, item.defLevel));
+      m.visionLink.defReported = true;
+    } else {
+      m.visionLink.defPct = null;
+      m.visionLink.defReported = false;
+    }
+
+    if (item.location !== null && item.location !== "") {
+      m.visionLink.location = item.location;
+      m.visionLink.lastKnownAddress = item.location;
+      m.visionLink.lastKnownAt = cardTs;
+    } else {
+      m.visionLink.location = "";
+      m.visionLink.lastKnownAddress = "";
+    }
+
+    var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
+    m.visionLink.serviceDueAlert = (item.engineHours !== null && !isNaN(nextDue) && item.engineHours >= nextDue);
+    return true;
+  }
+
+  function buildNewMachine(item) {
+    var hrs = item.engineHours !== null ? item.engineHours : null;
+    var baseSmu = hrs !== null ? hrs : 0;
+    var cardTs = item.hoursTimestamp || "";
+    var hasDef = (item.defLevel !== null && item.defLevel > 0);
+    var fuel = item.fuelLevel !== null ? Math.max(0, Math.min(100, item.fuelLevel)) : null;
+    var isOnline = (hrs !== null) || (fuel !== null) || !!item.location;
+    return {
+      id: "mc_vl_" + normId(item.serialNumber) + "_" + Date.now(),
+      qrCode: "WAYNMAR:ASSET:" + item.serialNumber,
+      fleetNo: item.serialNumber,
+      categoryId: "cat_loaders",
+      make: "Caterpillar",
+      model: item.serialNumber,
+      unitType: "hrs",
+      smuHours: hrs,
+      lastServiceSmu: baseSmu,
+      serviceInterval: 250,
+      nextServiceDue: baseSmu + 250,
+      urgentRepair: false,
+      urgentJobNote: "",
+      serviceHistory: [],
+      faults: [],
+      visionLink: {
+        enabled: true,
+        serialPin: item.serialNumber,
+        assetId: item.serialNumber,
+        fuelPct: fuel,
+        lowFuelAlert: fuel !== null && fuel < 30,
+        serviceDueAlert: hrs !== null && hrs >= (baseSmu + 250),
+        onlineStatus: isOnline ? "Online" : "Offline / Not reporting",
+        workingHours: hrs,
+        idleHours: 0,
+        batteryVolts: 24.5,
+        defPct: hasDef ? Math.max(0, Math.min(100, item.defLevel)) : null,
+        defReported: hasDef,
+        location: item.location || "",
+        lastKnownAddress: item.location || "",
+        lastKnownAt: item.location ? cardTs : "",
+        faultCodes: [],
+        updatedAt: cardTs,
+        hoursReportedAt: cardTs
+      }
+    };
+  }
+
+  function getMachineFuelPct(m) {
+    if (!m || typeof m !== "object") return null;
+    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
+    if (vl.fuelPct !== null && vl.fuelPct !== undefined && !isNaN(Number(vl.fuelPct))) return Number(vl.fuelPct);
+    if (m.fuelLevel !== null && m.fuelLevel !== undefined && !isNaN(Number(m.fuelLevel))) return Number(m.fuelLevel);
+    if (m.fuelPct !== null && m.fuelPct !== undefined && !isNaN(Number(m.fuelPct))) return Number(m.fuelPct);
+    return null;
+  }
+
+  function decorateFleetCardsLowFuelAndAddress() {
+    document.querySelectorAll(".vl-low-fuel-inline, .vl-sync-time-row").forEach(function(el) { el.remove(); });
+    var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
+    if (!appState || !Array.isArray(appState.machines)) return;
+
+    var cards = document.querySelectorAll("#tab-content .ind-card");
+    cards.forEach(function(card) {
+      if (!card || !card.isConnected) return;
+      var openHubBtn = card.querySelector("[data-action=\"open-vehicle-hub\"]");
+      if (!openHubBtn) return;
+      var machId = openHubBtn.getAttribute("data-id") || "";
+      var mach = appState.machines.find(function(m) { return m && String(m.id) === String(machId); });
+      if (!mach) return;
+
+      var vl = mach.visionLink || {};
+      var fuelVal = getMachineFuelPct(mach);
+      var isLowFuel = (fuelVal !== null && fuelVal < 30);
+      var isUrgent = !!mach.urgentRepair;
+      var nextDue = Number(mach.nextServiceDue || (Number(mach.lastServiceSmu || 0) + Number(mach.serviceInterval || 250)));
+      var hrsNum = numOrNull(mach.smuHours != null ? mach.smuHours : vl.workingHours);
+      var isServiceDue = !isUrgent && (!!vl.serviceDueAlert || (hrsNum !== null && !isNaN(nextDue) && hrsNum >= nextDue));
+      var isOffline = !!(vl.onlineStatus && vl.onlineStatus.indexOf("Offline") !== -1);
+      var addr = isOffline ? "" : (vl.lastKnownAddress || vl.location || "");
+      var rawSyncTs = isOffline ? "" : (vl.hoursReportedAt || vl.updatedAt || "");
+      var syncLabel = formatSyncTimestamp(rawSyncTs);
+
+      if (isLowFuel) {
+        var lowFuelText = "LOW FUEL (" + fuelVal + "%)";
+        var placedOnStatusLine = false;
+        card.querySelectorAll("span, div, strong, badge-chip").forEach(function(el) {
+          if (placedOnStatusLine || !el || !el.isConnected) return;
+          var t = String(el.textContent || "").toUpperCase();
+          if ((t.indexOf("SERVICE DUE") !== -1 || t.indexOf("URGENT REPAIR") !== -1 || t.indexOf("URGENT TO-DO") !== -1) && el.children.length === 0) {
+            var tag = document.createElement("span");
+            tag.className = "vl-low-fuel-inline font-mono";
+            tag.textContent = " • " + lowFuelText;
+            tag.style.cssText = "color:#EA580C;font-weight:800;margin-left:4px;";
+            el.appendChild(tag);
+            placedOnStatusLine = true;
+          }
+        });
+      }
+
+      card.querySelectorAll(".vl-upgrade-strip").forEach(function(el) { el.remove(); });
+      if (isServiceDue || isOffline || addr || syncLabel) {
+        var strip = document.createElement("div");
+        strip.className = "vl-upgrade-strip";
+        strip.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;padding:6px 8px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:2px;font-size:11px;";
+        var leftWrap = document.createElement("div");
+        leftWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+        if (isServiceDue) {
+          var svcBadge = document.createElement("span");
+          svcBadge.className = "font-mono";
+          svcBadge.textContent = "SERVICE DUE" + (isLowFuel ? (" • LOW FUEL (" + fuelVal + "%)") : "");
+          svcBadge.style.cssText = "background:#0284C7;color:#FFFFFF;padding:2px 6px;border-radius:2px;font-weight:800;font-size:10px;";
+          leftWrap.appendChild(svcBadge);
+        }
+        if (isOffline) {
+          var offBadge = document.createElement("span");
+          offBadge.className = "font-mono";
+          offBadge.textContent = "OFFLINE / NOT REPORTING";
+          offBadge.style.cssText = "color:#475569;font-weight:700;font-size:10px;";
+          leftWrap.appendChild(offBadge);
+        }
+        if (!isServiceDue && !isOffline && addr) {
+          var addrSpan = document.createElement("span");
+          addrSpan.className = "font-mono";
+          addrSpan.textContent = "Addr: " + addr;
+          addrSpan.style.cssText = "color:#334155;font-size:11px;";
+          leftWrap.appendChild(addrSpan);
+        }
+        if (syncLabel) {
+          var syncSpan = document.createElement("span");
+          syncSpan.className = "vl-sync-time-row font-mono";
+          syncSpan.textContent = "VL Synced: " + syncLabel;
+          syncSpan.style.cssText = "color:#0F172A;background:#E2E8F0;padding:2px 6px;border-radius:2px;font-weight:700;font-size:10px;";
+          leftWrap.appendChild(syncSpan);
+        }
+        strip.appendChild(leftWrap);
+        if (addr) {
+          var mapLink = document.createElement("a");
+          mapLink.href = "https://maps.google.com/?q=" + encodeURIComponent(addr);
+          mapLink.target = "_blank";
+          mapLink.rel = "noopener";
+          mapLink.textContent = "MAPS ↗";
+          mapLink.style.cssText = "background:#FFCD11;color:#0D1014;padding:3px 7px;border-radius:2px;font-weight:800;text-decoration:none;font-size:10px;";
+          strip.appendChild(mapLink);
+        }
+        card.appendChild(strip);
+      }
+    });
+  }
+
+  window.syncLiveVisionLinkToFleet = function(raw) {
+    if (isSyncing) return 0;
+    isSyncing = true;
+    try {
+      var incoming = normalizeLiveAssets(raw != null ? raw : window.__vlStagedAssets);
+      var map = {};
+      (window.__vlStagedAssets || []).forEach(function(x) {
+        var k = normId(x && x.serialNumber);
+        if (k) {
+          map[k] = {
+            serialNumber: String(x.serialNumber).trim().toUpperCase(),
+            engineHours: parseHoursOrNum(x.engineHours != null ? x.engineHours : x.smuHours),
+            hoursTimestamp: extractCardTimestamp(x),
+            fuelLevel: numOrNull(x.fuelLevel),
+            defLevel: numOrNull(x.defLevel),
+            location: strOrNull(x.location)
+          };
+        }
+      });
+      incoming.forEach(function(it) {
+        var k = normId(it.serialNumber);
+        map[k] = {
+          serialNumber: it.serialNumber,
+          engineHours: it.engineHours,
+          hoursTimestamp: it.hoursTimestamp || null,
+          fuelLevel: it.fuelLevel,
+          defLevel: it.defLevel,
+          location: it.location
+        };
+      });
+      var staged = Object.keys(map).map(function(k) { return map[k]; });
+      window.__vlStagedAssets = staged;
+      try { window.localStorage.setItem(PRIMARY_KEY, JSON.stringify(staged)); } catch (_) {}
+      if (incoming.length > 0) recordSnapshotHistory(staged);
+
+      var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
+      var matched = 0, created = 0;
+      if (appState && Array.isArray(appState.machines)) {
+        var matchedKeys = {};
+        appState.machines.forEach(function(m) {
+          var ks = getMachineLookupKeys(m);
+          for (var i = 0; i < ks.length; i++) {
+            if (map[ks[i]]) {
+              matchedKeys[ks[i]] = true;
+              if (applyLiveDataToMachine(m, map[ks[i]])) matched++;
+              break;
+            }
+          }
+        });
+        Object.keys(map).forEach(function(k) {
+          if (!matchedKeys[k]) {
+            appState.machines.push(buildNewMachine(map[k]));
+            created++;
+          }
+        });
+        if (appState.visionLinkConfig && typeof appState.visionLinkConfig === "object") {
+          appState.visionLinkConfig.lastSyncAt = new Date().toISOString();
+          appState.visionLinkConfig.lastStatus = "Auto-synced " + matched + " matched, " + created + " new";
+        }
+      }
+
+      if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
+      if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+      setTimeout(decorateFleetCardsLowFuelAndAddress, 40);
+
+      window.__vlHubDiag = "Synced " + matched + " matched, " + created + " created @ " + new Date().toLocaleTimeString();
+      renderHubBox();
+      if (typeof toast === "function") toast("VisionLink synced: " + matched + " matched, " + created + " created", "ok");
+      return matched + created;
+    } finally { isSyncing = false; }
+  };
+
+  window.__vlReceiveLivePayload = function(raw) { return window.syncLiveVisionLinkToFleet(raw); };
+  window.__vlDoneSync = function(raw) { return window.syncLiveVisionLinkToFleet(raw != null ? raw : window.__vlStagedAssets); };
+  window.forcePrimaryCaptureToMachines = function(list) { return window.syncLiveVisionLinkToFleet(list || window.__vlStagedAssets || []); };
+
+  function attachNativeBridgeListeners() {
+    if (listenerBound) return;
+    listenerBound = true;
+    var eventNames = ["visionlinkFeedCaptured", "vlDataCaptured", "visionLinkData", "vlDoneSync", "visionlinkDoneSync", "waynmarVlSync"];
+    eventNames.forEach(function(evName) {
+      window.addEventListener(evName, function(ev) {
+        var payload = ev && (ev.detail !== undefined ? ev.detail : (ev.payload !== undefined ? ev.payload : ev));
+        window.syncLiveVisionLinkToFleet(payload);
+      }, false);
+      document.addEventListener(evName, function(ev) {
+        var payload = ev && (ev.detail !== undefined ? ev.detail : (ev.payload !== undefined ? ev.payload : ev));
+        window.syncLiveVisionLinkToFleet(payload);
+      }, false);
+    });
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (pl && typeof pl.addListener === "function") {
+      ["visionlinkFeedCaptured", "vlDataCaptured", "visionLinkData", "vlDoneSync"].forEach(function(evName) {
+        try {
+          pl.addListener(evName, function(ev) {
+            var payload = ev && (ev.payload !== undefined ? ev.payload : ev);
+            window.syncLiveVisionLinkToFleet(payload);
+          });
+        } catch (_) {}
+      });
+    }
+  }
+
+  window.openVisionLinkLiveCapture = async function() {
+    attachNativeBridgeListeners();
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) { window.__vlHubDiag = "VisionLinkCapture plugin missing"; renderHubBox(); return; }
+    try {
+      window.__vlHubDiag = "Opening VisionLink WebView live capture...";
+      renderHubBox();
+      if (typeof pl.openPortal === "function") {
+        var res = await pl.openPortal({ url: "https://vl.cat.com" });
+        var pRes = res && (res.payload !== undefined ? res.payload : (res.data !== undefined ? res.data : res));
+        window.syncLiveVisionLinkToFleet(pRes);
+      }
+    } catch (e) { window.__vlHubDiag = "Error: " + (e && e.message ? e.message : String(e)); renderHubBox(); }
+  };
+
+  function hideNonLiveSources() {
+    if (!document.body) return;
+    ["[data-form=\"vl-import-payload\"]", "[data-action=\"vl-simulate-ping\"]", "[data-action=\"vl-save-endpoint\"]", "[data-action=\"vl-fetch-api\"]", "input[type=\"file\"]"].forEach(function(sel) {
+      document.querySelectorAll(sel).forEach(function(el) { if (el && el.isConnected) el.classList.add("vl-hidden-source"); });
+    });
+  }
+
+  function mountOrUpdateHubBox() {
+    if (!document.body) return;
+    attachNativeBridgeListeners();
+    hideNonLiveSources();
+    decorateFleetCardsLowFuelAndAddress();
+    if (!document.getElementById("vl-hub-live-box")) {
+      var bodyEl = document.getElementById("modal-body");
+      var host = bodyEl || (document.querySelector("[data-action=\"vl-simulate-ping\"]") ? document.querySelector("[data-action=\"vl-simulate-ping\"]").parentElement : null);
+      if (host && host.isConnected && /visionlink/i.test(host.innerText || "")) {
+        var box = document.createElement("div");
+        box.id = "vl-hub-live-box";
+        box.innerHTML = "<button id=\"vl-hub-live-open-btn\" type=\"button\">OPEN VISIONLINK WEBVIEW LIVE CAPTURE</button><button id=\"vl-hub-live-sync-btn\" type=\"button\">SYNC STAGED LIVE DATA TO MACHINES</button><div id=\"vl-hub-live-status\"></div><div id=\"vl-hub-live-history\"></div><pre id=\"vl-hub-live-json\">[]</pre>";
+        host.insertBefore(box, host.firstChild);
+      }
+    }
+    renderHubBox();
+  }
+
+  function renderHubBox() {
+    var st = document.getElementById("vl-hub-live-status");
+    var hs = document.getElementById("vl-hub-live-history");
+    var jn = document.getElementById("vl-hub-live-json");
+    var list = window.__vlStagedAssets || [];
+    var hist = window.__vlCaptureHistory || [];
+    if (st) {
+      var lines = [window.__vlHubDiag];
+      list.forEach(function(it) {
+        var hTxt = it.engineHours != null ? (it.engineHours + " hrs") : "Not reporting";
+        var fTxt = it.fuelLevel != null ? (it.fuelLevel + "%") : "Not reporting";
+        var aTxt = it.location || "Not reporting";
+        var tTxt = it.hoursTimestamp ? (" | Card Time: " + it.hoursTimestamp) : "";
+        lines.push(it.serialNumber + " | Hours: " + hTxt + tTxt + " | Fuel: " + fTxt + " | Address: " + aTxt);
+      });
+      st.textContent = lines.join("\n");
+    }
+    if (hs) {
+      if (hist.length) {
+        hs.innerHTML = "<div style=\"margin-top:8px;font-weight:700;color:#FFCD11;font-size:11px;\">RECENT SNAPSHOTS (TAP TO RE-APPLY):</div>" +
+          hist.map(function(s, idx) {
+            return "<button type=\"button\" class=\"vl-hist-restore-btn\" data-hist-idx=\"" + idx + "\" style=\"display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px;background:#161C24;color:#E2E8F0;border:1px solid #334155;border-radius:2px;font-size:10px;cursor:pointer;\">Snapshot #" + (idx + 1) + " • " + (s.timeLabel || s.capturedAt) + " (" + (s.assets ? s.assets.length : 0) + " assets)</button>";
+          }).join("");
+      } else {
+        hs.innerHTML = "";
+      }
+    }
+    if (jn) jn.textContent = JSON.stringify(list, null, 2);
+  }
+
+  document.addEventListener("click", function(ev) {
+    var rawT = ev && ev.target;
+    var histBtn = (rawT && typeof rawT.closest === "function") ? rawT.closest(".vl-hist-restore-btn") : null;
+    if (histBtn) {
+      ev.preventDefault();
+      var idx = parseInt(histBtn.getAttribute("data-hist-idx"), 10);
+      var snap = (window.__vlCaptureHistory || [])[idx];
+      if (snap && Array.isArray(snap.assets)) {
+        window.syncLiveVisionLinkToFleet(snap.assets);
+      }
+      return;
+    }
+    var el = (rawT && typeof rawT.closest === "function") ? rawT.closest("button, [data-action]") : null;
+    if (el && typeof el.getAttribute === "function") {
+      if (el.id === "vl-hub-live-open-btn") { ev.preventDefault(); window.openVisionLinkLiveCapture(); return; }
+      if (el.id === "vl-hub-live-sync-btn") { ev.preventDefault(); window.syncLiveVisionLinkToFleet(); return; }
+      var act = el.getAttribute("data-action") || "";
+      if (act === "open-visionlink-hub") {
+        setTimeout(mountOrUpdateHubBox, 60);
+        setTimeout(mountOrUpdateHubBox, 250);
+      }
+    }
+    setTimeout(mountOrUpdateHubBox, 90);
+  }, false);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function() { setTimeout(mountOrUpdateHubBox, 150); });
+  else setTimeout(mountOrUpdateHubBox, 150);
+})();
+</script>
+<!-- WAYNMAR_VL_LIVE_ONLY_END -->
+
+<!-- WAYNMAR_CLIENT_HUB_START -->
+<style id="waynmar-client-hub-css">
+  #wch-overlay { position: fixed; inset: 0; background: rgba(13,16,20,0.82); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 12px; }
+  .wch-dialog { width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; background: #FFF; border: 2px solid #0D1014; border-radius: 2px; overflow: hidden; }
+  .wch-hdr { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #0D1014; color: #FFCD11; font-weight: 900; font-size: 12px; }
+  .wch-x { background: transparent; border: 1px solid #475569; color: #FFF; padding: 2px 8px; border-radius: 2px; font-weight: 800; cursor: pointer; }
+  .wch-body { padding: 12px; overflow-y: auto; }
+  .wch-box { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 2px; padding: 10px; }
+  .wch-box-t { font-size: 10px; font-weight: 900; color: #0F172A; margin-bottom: 6px; }
+  .wch-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wch-lbl { display: block; font-size: 10px; font-weight: 700; color: #334155; margin-bottom: 3px; }
+  .wch-inp { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #94A3B8; border-radius: 2px; font-size: 12px; background: #FFF; color: #0F172A; }
+  .wch-btn { padding: 5px 8px; border-radius: 2px; border: none; font-weight: 800; font-size: 10px; cursor: pointer; }
+  .wch-gold { background: #FFCD11; color: #0D1014; }
+  .wch-teal { background: #0099B8; color: #FFF; }
+  .wch-red { background: #DC2626; color: #FFF; }
+  .wch-cbox { background: #161C24; color: #FFF; padding: 8px 10px; border-left: 3px solid #FFCD11; border-radius: 2px; }
+  .wch-jgrp { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 2px; padding: 8px 10px; }
+  .wch-jrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 2px; margin-top: 5px; }
+</style>
+<script id="waynmar-client-hub-js">
+(function() {
+  if (window.__waynmarClientHubActive) return;
+  window.__waynmarClientHubActive = true;
+
+  function getState() {
+    if (typeof window.__waynmarGetState === "function") return window.__waynmarGetState();
+    if (typeof state === "object" && state) return state;
+    return null;
+  }
+
+  function saveState() {
+    if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
+    else if (typeof saveAppState === "function") saveAppState();
+  }
+
+  function rerender() {
+    if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+    else if (typeof renderCurrentTab === "function") renderCurrentTab();
+    setTimeout(decorateClientsSection, 40);
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function norm(v) {
+    return String(v == null ? "" : v).trim().toLowerCase();
+  }
+
+  function ensureClients(st) {
+    if (!st || typeof st !== "object") return [];
+    if (!Array.isArray(st.clients)) st.clients = [];
+    st.clients.forEach(function(c, idx) {
+      if (!c || typeof c !== "object") return;
+      if (!c.id) c.id = "cli_" + (Date.now() + idx);
+      var biz = c.businessName || c.name || "Unnamed Business";
+      c.businessName = biz;
+      c.name = biz;
+      if (!c.primaryContact || typeof c.primaryContact !== "object") {
+        c.primaryContact = {
+          name: c.contactName || c.primaryName || "",
+          role: c.contactRole || c.primaryRole || "",
+          phone: c.phone || c.mobile || "",
+          email: c.email || ""
+        };
+      }
+      if (!c.secondaryContact || typeof c.secondaryContact !== "object") {
+        c.secondaryContact = {
+          name: c.secondaryName || "",
+          role: c.secondaryRole || "",
+          phone: c.secondaryPhone || "",
+          email: c.secondaryEmail || ""
+        };
+      }
+      c.phone = c.primaryContact.phone || c.phone || "";
+      c.email = c.primaryContact.email || c.email || "";
+      c.contactName = c.primaryContact.name || c.contactName || "";
+    });
+    (Array.isArray(st.jobs) ? st.jobs : []).forEach(function(j) {
+      if (!j) return;
+      var jClientName = (j.clientName || j.client || j.customer || "").trim();
+      var jClientId = j.clientId || "";
+      if (!jClientName && !jClientId) return;
+      var match = st.clients.find(function(c) {
+        return (jClientId && String(c.id) === String(jClientId)) || (jClientName && norm(c.businessName || c.name) === norm(jClientName));
+      });
+      if (!match && jClientName) {
+        match = {
+          id: jClientId || ("cli_" + norm(jClientName).replace(/[^a-z0-9]+/g, "_") + "_" + Math.floor(Math.random() * 1000)),
+          businessName: jClientName,
+          name: jClientName,
+          abn: "",
+          address: j.siteAddress || j.location || "",
+          notes: "",
+          primaryContact: { name: "", role: "", phone: "", email: "" },
+          secondaryContact: { name: "", role: "", phone: "", email: "" }
+        };
+        st.clients.push(match);
+      }
+      if (match && !j.clientId) j.clientId = match.id;
+    });
+    return st.clients;
+  }
+
+  function getJobsForClient(st, c) {
+    var jobs = Array.isArray(st && st.jobs) ? st.jobs : [];
+    var cid = String(c.id || "");
+    var cname = norm(c.businessName || c.name);
+    return jobs.filter(function(j) {
+      if (!j) return false;
+      if (cid && j.clientId && String(j.clientId) === cid) return true;
+      var jn = norm(j.clientName || j.client || j.customer);
+      return !!(cname && jn && jn === cname);
+    });
+  }
+
+  function classifyJob(j) {
+    var raw = norm(j.status || j.state || j.bucket || (j.completed ? "completed" : ""));
+    if (raw.indexOf("comp") !== -1 || raw.indexOf("done") !== -1 || raw.indexOf("closed") !== -1 || raw.indexOf("arch") !== -1) return "completed";
+    if (raw.indexOf("wait") !== -1 || raw.indexOf("pend") !== -1 || raw.indexOf("hold") !== -1 || raw.indexOf("sched") !== -1 || raw.indexOf("quote") !== -1) return "waiting";
+    return "active";
+  }
+
+  function openModalBox(titleHtml, bodyHtml) {
+    var ov = document.getElementById("wch-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wch-overlay";
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = "<div class=\"wch-dialog\">" +
+      "<div class=\"wch-hdr\"><span>" + titleHtml + "</span><button type=\"button\" class=\"wch-x\" data-wch-act=\"close\">✕</button></div>" +
+      "<div class=\"wch-body\">" + bodyHtml + "</div>" +
+      "</div>";
+    ov.style.display = "flex";
+  }
+
+  function closeModalBox() {
+    var ov = document.getElementById("wch-overlay");
+    if (ov) ov.style.display = "none";
+  }
+
+  window.openClientForm = function(clientId) {
+    var st = getState();
+    if (!st) return;
+    var clients = ensureClients(st);
+    var ex = clientId ? clients.find(function(c) { return String(c.id) === String(clientId); }) : null;
+    var p = (ex && ex.primaryContact) || {};
+    var s = (ex && ex.secondaryContact) || {};
+    var delBtn = ex ? ("<button type=\"button\" class=\"wch-btn wch-red\" data-wch-act=\"delete-client\" data-cid=\"" + esc(ex.id) + "\" style=\"flex:1;\">DELETE</button>") : "";
+    var submitLabel = ex ? "SAVE CLIENT" : "CREATE CLIENT";
+    var hdrTitle = ex ? ("EDIT CLIENT • " + esc(ex.businessName)) : "NEW BUSINESS CLIENT";
+
+    var body = "<form id=\"wch-form\" data-cid=\"" + esc(ex ? ex.id : "") + "\" style=\"display:flex;flex-direction:column;gap:10px;\">" +
+      "<div class=\"wch-box\"><div class=\"wch-box-t\">BUSINESS / CLIENT</div>" +
+      "<label class=\"wch-lbl\">Business Name *</label><input class=\"wch-inp\" name=\"businessName\" required value=\"" + esc(ex ? ex.businessName : "") + "\" placeholder=\"e.g. Corangamite Shire / Waynmar Earthworks\" />" +
+      "<div class=\"wch-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wch-lbl\">ABN (Optional)</label><input class=\"wch-inp\" name=\"abn\" value=\"" + esc(ex ? (ex.abn || "") : "") + "\" /></div>" +
+      "<div><label class=\"wch-lbl\">Office / Suburb</label><input class=\"wch-inp\" name=\"address\" value=\"" + esc(ex ? (ex.address || "") : "") + "\" placeholder=\"e.g. Allansford VIC\" /></div>" +
+      "</div>" +
+      "<label class=\"wch-lbl\" style=\"margin-top:6px;\">Notes (Optional)</label><input class=\"wch-inp\" name=\"notes\" value=\"" + esc(ex ? (ex.notes || "") : "") + "\" placeholder=\"PO / site notes\" /></div>" +
+
+      "<div class=\"wch-box\"><div class=\"wch-box-t\">PRIMARY CONTACT (SUB-CATEGORY)</div>" +
+      "<div class=\"wch-2col\">" +
+      "<div><label class=\"wch-lbl\">Contact Name *</label><input class=\"wch-inp\" name=\"pName\" required value=\"" + esc(p.name || "") + "\" /></div>" +
+      "<div><label class=\"wch-lbl\">Role</label><input class=\"wch-inp\" name=\"pRole\" value=\"" + esc(p.role || "") + "\" placeholder=\"Site / Accounts\" /></div>" +
+      "</div>" +
+      "<div class=\"wch-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wch-lbl\">Phone</label><input class=\"wch-inp\" name=\"pPhone\" type=\"tel\" value=\"" + esc(p.phone || "") + "\" /></div>" +
+      "<div><label class=\"wch-lbl\">Email</label><input class=\"wch-inp\" name=\"pEmail\" type=\"email\" value=\"" + esc(p.email || "") + "\" /></div>" +
+      "</div></div>" +
+
+      "<div class=\"wch-box\"><div class=\"wch-box-t\">SECONDARY CONTACT (OPTIONAL)</div>" +
+      "<div class=\"wch-2col\">" +
+      "<div><label class=\"wch-lbl\">Contact Name</label><input class=\"wch-inp\" name=\"sName\" value=\"" + esc(s.name || "") + "\" /></div>" +
+      "<div><label class=\"wch-lbl\">Role</label><input class=\"wch-inp\" name=\"sRole\" value=\"" + esc(s.role || "") + "\" /></div>" +
+      "</div>" +
+      "<div class=\"wch-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wch-lbl\">Phone</label><input class=\"wch-inp\" name=\"sPhone\" type=\"tel\" value=\"" + esc(s.phone || "") + "\" /></div>" +
+      "<div><label class=\"wch-lbl\">Email</label><input class=\"wch-inp\" name=\"sEmail\" type=\"email\" value=\"" + esc(s.email || "") + "\" /></div>" +
+      "</div></div>" +
+
+      "<div style=\"display:flex;gap:8px;\"><button type=\"submit\" class=\"wch-btn wch-gold\" style=\"flex:2;\">" + submitLabel + "</button>" + delBtn + "</div></form>";
+    openModalBox(hdrTitle, body);
+  };
+
+  window.deleteClientNow = function(cid) {
+    var st = getState();
+    if (!st) return;
+    var clients = ensureClients(st);
+    var target = clients.find(function(c) { return String(c.id) === String(cid); });
+    if (!target) return;
+    var linked = getJobsForClient(st, target);
+    var msg = "Delete client \"" + target.businessName + "\"?";
+    if (linked.length) msg += "\n\n" + linked.length + " job(s) will remain in Jobs with their client label kept.";
+    if (!window.confirm(msg)) return;
+    st.clients = clients.filter(function(c) { return String(c.id) !== String(cid); });
+    saveState();
+    closeModalBox();
+    rerender();
+    if (typeof toast === "function") toast("Deleted client: " + target.businessName, "ok");
+  };
+
+  window.goToJobHub = function(jid) {
+    if (!jid) return;
+    closeModalBox();
+    var btn = document.querySelector("[data-action=\"open-job-hub\"][data-id=\"" + jid + "\"]");
+    if (btn) { btn.click(); return; }
+    if (typeof window.openJobHub === "function") { window.openJobHub(jid); return; }
+    if (typeof openJobHub === "function") { openJobHub(jid); return; }
+    var jobsTab = document.querySelector("[data-tab=\"jobs\"], [data-nav=\"jobs\"]");
+    if (jobsTab) jobsTab.click();
+    setTimeout(function() {
+      var b2 = document.querySelector("[data-action=\"open-job-hub\"][data-id=\"" + jid + "\"]");
+      if (b2) b2.click();
+    }, 100);
+  };
+
+  function renderJobBucket(label, bg, list) {
+    var rows = list.length ? list.map(function(j) {
+      var title = j.title || j.jobName || j.name || ("Job #" + (j.jobNo || j.id));
+      var jNo = j.jobNo ? ("#" + esc(j.jobNo) + " — ") : "";
+      var sub = j.siteAddress || j.location || j.clientName || "";
+      var subHtml = sub ? ("<div style=\"font-size:11px;color:#475569;margin-top:2px;\">" + esc(sub) + "</div>") : "";
+      return "<div class=\"wch-jrow\">" +
+        "<div style=\"flex:1;min-width:0;\"><div style=\"font-weight:800;font-size:12px;color:#0F172A;\">" + jNo + esc(title) + "</div>" + subHtml + "</div>" +
+        "<button type=\"button\" class=\"wch-btn wch-teal\" data-wch-act=\"job-hub\" data-jid=\"" + esc(j.id) + "\">JOB HUB ↗</button>" +
+        "</div>";
+    }).join("") : "<div style=\"font-size:11px;color:#64748B;padding:4px 0;\">None</div>";
+    return "<div class=\"wch-jgrp\"><div style=\"margin-bottom:6px;\"><span style=\"background:" + bg + ";color:#FFF;padding:2px 6px;border-radius:2px;font-size:10px;font-weight:800;\">" + label + " (" + list.length + ")</span></div>" + rows + "</div>";
+  }
+
+  window.openClientHub = function(cid) {
+    var st = getState();
+    if (!st) return;
+    var c = ensureClients(st).find(function(x) { return String(x.id) === String(cid); });
+    if (!c) return;
+    var p = c.primaryContact || {};
+    var s = c.secondaryContact || {};
+    var hasSec = !!(s.name || s.phone || s.email || s.role);
+    var jobs = getJobsForClient(st, c);
+    var act = jobs.filter(function(j) { return classifyJob(j) === "active"; });
+    var wait = jobs.filter(function(j) { return classifyJob(j) === "waiting"; });
+    var comp = jobs.filter(function(j) { return classifyJob(j) === "completed"; });
+
+    var metaHtml = "";
+    if (c.abn) metaHtml += "<div style=\"font-size:11px;color:#CBD5E1;margin-top:2px;\">ABN: " + esc(c.abn) + "</div>";
+    if (c.address) metaHtml += "<div style=\"font-size:11px;color:#CBD5E1;margin-top:2px;\">Suburb: " + esc(c.address) + "</div>";
+    if (c.notes) metaHtml += "<div style=\"font-size:11px;color:#94A3B8;margin-top:3px;\">Notes: " + esc(c.notes) + "</div>";
+
+    var pLinks = "";
+    if (p.phone) pLinks += "<a href=\"tel:" + esc(p.phone) + "\" style=\"color:#38BDF8;text-decoration:none;font-weight:700;\">📞 " + esc(p.phone) + "</a>";
+    if (p.email) pLinks += "<a href=\"mailto:" + esc(p.email) + "\" style=\"color:#38BDF8;text-decoration:none;font-weight:700;\">✉ " + esc(p.email) + "</a>";
+
+    var secHtml = "";
+    if (hasSec) {
+      var sLinks = "";
+      if (s.phone) sLinks += "<a href=\"tel:" + esc(s.phone) + "\" style=\"color:#38BDF8;text-decoration:none;font-weight:700;\">📞 " + esc(s.phone) + "</a>";
+      if (s.email) sLinks += "<a href=\"mailto:" + esc(s.email) + "\" style=\"color:#38BDF8;text-decoration:none;font-weight:700;\">✉ " + esc(s.email) + "</a>";
+      secHtml = "<div class=\"wch-cbox\" style=\"border-left-color:#0099B8;\"><div style=\"font-size:10px;font-weight:800;color:#38BDF8;\">SECONDARY CONTACT</div>" +
+        "<div style=\"font-size:12px;font-weight:700;margin-top:2px;\">" + esc(s.name || "—") + (s.role ? (" • <span style=\"color:#94A3B8;\">" + esc(s.role) + "</span>") : "") + "</div>" +
+        "<div style=\"font-size:11px;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap;\">" + sLinks + "</div></div>";
+    }
+
+    var body = "<div style=\"display:flex;flex-direction:column;gap:10px;\">" +
+      "<div style=\"background:#0D1014;color:#FFF;padding:12px;border-radius:2px;border:1.5px solid #FFCD11;\">" +
+      "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px;\">" +
+      "<div><div style=\"font-size:10px;color:#FFCD11;font-weight:800;\">CLIENT ACCOUNT</div><div style=\"font-size:16px;font-weight:900;margin-top:2px;\">" + esc(c.businessName) + "</div>" + metaHtml + "</div>" +
+      "<div style=\"display:flex;gap:6px;\"><button type=\"button\" class=\"wch-btn wch-gold\" data-wch-act=\"edit-client\" data-cid=\"" + esc(c.id) + "\">EDIT</button><button type=\"button\" class=\"wch-btn wch-red\" data-wch-act=\"delete-client\" data-cid=\"" + esc(c.id) + "\">DEL</button></div>" +
+      "</div>" +
+      "<div style=\"display:flex;flex-direction:column;gap:7px;margin-top:10px;\">" +
+      "<div class=\"wch-cbox\" style=\"border-left-color:#FFCD11;\"><div style=\"font-size:10px;font-weight:800;color:#FFCD11;\">PRIMARY CONTACT</div>" +
+      "<div style=\"font-size:12px;font-weight:700;margin-top:2px;\">" + esc(p.name || "Not set") + (p.role ? (" • <span style=\"color:#94A3B8;\">" + esc(p.role) + "</span>") : "") + "</div>" +
+      "<div style=\"font-size:11px;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap;\">" + pLinks + "</div></div>" +
+      secHtml + "</div></div>" +
+      renderJobBucket("ACTIVE JOBS", "#16A34A", act) +
+      renderJobBucket("WAITING JOBS", "#0284C7", wait) +
+      renderJobBucket("COMPLETED JOBS", "#475569", comp) + "</div>";
+    openModalBox("CLIENT HUB • " + esc(c.businessName), body);
+  };
+
+  function decorateClientsSection() {
+    var st = getState();
+    if (!st) return;
+    var clients = ensureClients(st);
+    var addClientBtn = document.querySelector("[data-action=\"open-add-client\"]");
+    if (!addClientBtn) return;
+    var section = addClientBtn.closest("section.ind-card") || addClientBtn.closest(".ind-card") || addClientBtn.parentElement.parentElement;
+    if (!section) return;
+    var subcards = section.querySelectorAll(".ind-subcard");
+    subcards.forEach(function(row, idx) {
+      if (row.querySelector(".wch-actions")) return;
+      var client = clients[idx];
+      if (!client) return;
+      var p = client.primaryContact || {};
+      var s = client.secondaryContact || {};
+      var infoDiv = row.firstElementChild;
+      if (infoDiv) {
+        var line2 = p.phone || p.email || client.phone || client.notes || "Client";
+        var extra = (p.name ? ("Primary: " + p.name + (line2 ? (" • " + line2) : "")) : line2) +
+          ((s.name || s.phone) ? (" | 2nd: " + (s.name || s.phone)) : "");
+        infoDiv.innerHTML = "<div style=\"font-size:15px;font-weight:700;\">" + esc(client.businessName) + "</div>" +
+          "<div style=\"font-size:12px;color:#475569;\">" + esc(extra) + "</div>";
+      }
+      var jobBtn = row.querySelector("[data-action=\"open-add-job-for-client\"]");
+      var actWrap = document.createElement("div");
+      actWrap.className = "wch-actions";
+      actWrap.style.cssText = "display:flex;gap:4px;align-items:center;flex-wrap:wrap;";
+      actWrap.innerHTML = "<button type=\"button\" class=\"wch-btn wch-teal\" data-wch-act=\"hub\" data-cid=\"" + esc(client.id) + "\">HUB</button>" +
+        "<button type=\"button\" class=\"wch-btn wch-gold\" data-wch-act=\"edit-client\" data-cid=\"" + esc(client.id) + "\">EDIT</button>" +
+        "<button type=\"button\" class=\"wch-btn wch-red\" data-wch-act=\"delete-client\" data-cid=\"" + esc(client.id) + "\">DEL</button>";
+      if (jobBtn && jobBtn.parentElement === row) {
+        row.insertBefore(actWrap, jobBtn);
+      } else {
+        row.appendChild(actWrap);
+      }
+    });
+  }
+
+  document.addEventListener("submit", function(ev) {
+    var f = ev && ev.target;
+    if (!f || f.id !== "wch-form") return;
+    ev.preventDefault();
+    var st = getState();
+    if (!st) return;
+    var clients = ensureClients(st);
+    var fd = new FormData(f);
+    var biz = String(fd.get("businessName") || "").trim();
+    if (!biz) return;
+    var pC = { name: String(fd.get("pName") || "").trim(), role: String(fd.get("pRole") || "").trim(), phone: String(fd.get("pPhone") || "").trim(), email: String(fd.get("pEmail") || "").trim() };
+    var sC = { name: String(fd.get("sName") || "").trim(), role: String(fd.get("sRole") || "").trim(), phone: String(fd.get("sPhone") || "").trim(), email: String(fd.get("sEmail") || "").trim() };
+    var cid = f.getAttribute("data-cid") || "";
+    var ex = cid ? clients.find(function(c) { return String(c.id) === String(cid); }) : null;
+    if (ex) {
+      var oldN = ex.businessName;
+      ex.businessName = biz; ex.name = biz;
+      ex.abn = String(fd.get("abn") || "").trim();
+      ex.address = String(fd.get("address") || "").trim();
+      ex.notes = String(fd.get("notes") || "").trim();
+      ex.primaryContact = pC; ex.secondaryContact = sC;
+      ex.contactName = pC.name; ex.phone = pC.phone; ex.email = pC.email;
+      (st.jobs || []).forEach(function(j) {
+        if (!j) return;
+        if (String(j.clientId) === String(ex.id) || norm(j.clientName || j.client || j.customer) === norm(oldN)) {
+          j.clientId = ex.id;
+          if ("clientName" in j) j.clientName = biz;
+          if ("client" in j) j.client = biz;
+          if ("customer" in j) j.customer = biz;
+        }
+      });
+      saveState(); rerender(); window.openClientHub(ex.id);
+    } else {
+      var nc = { id: "cli_" + Date.now(), businessName: biz, name: biz, abn: String(fd.get("abn") || "").trim(), address: String(fd.get("address") || "").trim(), notes: String(fd.get("notes") || "").trim(), primaryContact: pC, secondaryContact: sC, contactName: pC.name, phone: pC.phone, email: pC.email };
+      clients.push(nc);
+      saveState(); rerender(); window.openClientHub(nc.id);
+    }
+  }, true);
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var addBtn = (t && typeof t.closest === "function") ? t.closest("[data-action=\"open-add-client\"]") : null;
+    if (addBtn) { ev.preventDefault(); ev.stopPropagation(); window.openClientForm(""); return; }
+    var actEl = (t && typeof t.closest === "function") ? t.closest("[data-wch-act]") : null;
+    if (actEl) {
+      ev.preventDefault(); ev.stopPropagation();
+      var act = actEl.getAttribute("data-wch-act");
+      var cid = actEl.getAttribute("data-cid") || "";
+      var jid = actEl.getAttribute("data-jid") || "";
+      if (act === "close") closeModalBox();
+      else if (act === "hub") window.openClientHub(cid);
+      else if (act === "edit-client") window.openClientForm(cid);
+      else if (act === "delete-client") window.deleteClientNow(cid);
+      else if (act === "job-hub") window.goToJobHub(jid);
+      return;
+    }
+    setTimeout(decorateClientsSection, 70);
+  }, false);
+
+  setTimeout(decorateClientsSection, 150);
+})();
+</script>
+<!-- WAYNMAR_CLIENT_HUB_END -->
+<!-- WAYNMAR_QUARRY_HUB_START -->
+<style id="waynmar-quarry-hub-css">
+  #wqh-overlay { position: fixed; inset: 0; background: rgba(13,16,20,0.82); z-index: 10000; display: none; align-items: center; justify-content: center; padding: 12px; }
+  .wqh-dialog { width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; background: #FFF; border: 2px solid #0D1014; border-radius: 2px; overflow: hidden; }
+  .wqh-hdr { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #0D1014; color: #FFCD11; font-weight: 900; font-size: 12px; }
+  .wqh-x { background: transparent; border: 1px solid #475569; color: #FFF; padding: 2px 8px; border-radius: 2px; font-weight: 800; cursor: pointer; }
+  .wqh-body { padding: 12px; overflow-y: auto; }
+  .wqh-box { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 2px; padding: 10px; }
+  .wqh-box-t { font-size: 10px; font-weight: 900; color: #0F172A; margin-bottom: 6px; }
+  .wqh-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wqh-lbl { display: block; font-size: 10px; font-weight: 700; color: #334155; margin-bottom: 3px; }
+  .wqh-inp { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #94A3B8; border-radius: 2px; font-size: 12px; background: #FFF; color: #0F172A; }
+  .wqh-btn { padding: 5px 8px; border-radius: 2px; border: none; font-weight: 800; font-size: 10px; cursor: pointer; }
+  .wqh-gold { background: #FFCD11; color: #0D1014; }
+  .wqh-red { background: #DC2626; color: #FFF; }
+</style>
+<script id="waynmar-quarry-hub-js">
+(function() {
+  if (window.__waynmarQuarryHubActive) return;
+  window.__waynmarQuarryHubActive = true;
+
+  function getState() {
+    if (typeof window.__waynmarGetState === "function") return window.__waynmarGetState();
+    if (typeof state === "object" && state) return state;
+    return null;
+  }
+
+  function saveState() {
+    if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
+    else if (typeof saveAppState === "function") saveAppState();
+  }
+
+  function rerender() {
+    if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+    else if (typeof renderCurrentTab === "function") renderCurrentTab();
+    setTimeout(decorateQuarriesSection, 40);
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function ensureQuarries(st) {
+    if (!st || typeof st !== "object") return [];
+    if (!Array.isArray(st.quarries)) st.quarries = [];
+    st.quarries.forEach(function(q, idx) {
+      if (!q || typeof q !== "object") return;
+      if (!q.id) q.id = "qry_" + (Date.now() + idx);
+      var qName = q.name || q.quarryName || q.businessName || "Unnamed Quarry";
+      q.name = qName;
+      q.quarryName = qName;
+      if (!Array.isArray(q.products)) q.products = [];
+      q.products = q.products.map(function(pr, pIdx) {
+        if (typeof pr === "string") return { id: "prd_" + idx + "_" + pIdx + "_" + Date.now(), name: pr };
+        if (pr && typeof pr === "object") {
+          if (!pr.id) pr.id = "prd_" + idx + "_" + pIdx + "_" + Date.now();
+          pr.name = pr.name || pr.productName || pr.title || "Product";
+          return pr;
+        }
+        return { id: "prd_" + idx + "_" + pIdx, name: String(pr || "") };
+      }).filter(function(pr) { return pr && String(pr.name || "").trim() !== ""; });
+
+      if (!q.primaryContact || typeof q.primaryContact !== "object") {
+        q.primaryContact = {
+          name: q.contactName || q.primaryName || "",
+          role: q.contactRole || q.primaryRole || "",
+          phone: q.phone || q.mobile || "",
+          email: q.email || ""
+        };
+      }
+      if (!q.secondaryContact || typeof q.secondaryContact !== "object") {
+        q.secondaryContact = {
+          name: q.secondaryName || "",
+          role: q.secondaryRole || "",
+          phone: q.secondaryPhone || "",
+          email: q.secondaryEmail || ""
+        };
+      }
+      q.phone = q.primaryContact.phone || q.phone || "";
+      q.email = q.primaryContact.email || q.email || "";
+      q.contactName = q.primaryContact.name || q.contactName || "";
+    });
+    return st.quarries;
+  }
+
+  function openQModal(titleHtml, bodyHtml) {
+    var ov = document.getElementById("wqh-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wqh-overlay";
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = "<div class=\"wqh-dialog\">" +
+      "<div class=\"wqh-hdr\"><span>" + titleHtml + "</span><button type=\"button\" class=\"wqh-x\" data-wqh-act=\"close\">✕</button></div>" +
+      "<div class=\"wqh-body\">" + bodyHtml + "</div>" +
+      "</div>";
+    ov.style.display = "flex";
+  }
+
+  function closeQModal() {
+    var ov = document.getElementById("wqh-overlay");
+    if (ov) ov.style.display = "none";
+  }
+
+  window.openQuarryForm = function(quarryId) {
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+    var ex = quarryId ? quarries.find(function(q) { return String(q.id) === String(quarryId); }) : null;
+    var p = (ex && ex.primaryContact) || {};
+    var s = (ex && ex.secondaryContact) || {};
+    var delBtn = ex ? ("<button type=\"button\" class=\"wqh-btn wqh-red\" data-wqh-act=\"delete-quarry\" data-qid=\"" + esc(ex.id) + "\" style=\"flex:1;\">DELETE QUARRY</button>") : "";
+    var submitLbl = ex ? "SAVE QUARRY" : "CREATE QUARRY";
+    var hdrTitle = ex ? ("EDIT QUARRY • " + esc(ex.name)) : "NEW QUARRY";
+
+    var body = "<form id=\"wqh-quarry-form\" data-qid=\"" + esc(ex ? ex.id : "") + "\" style=\"display:flex;flex-direction:column;gap:10px;\">" +
+      "<div class=\"wqh-box\"><div class=\"wqh-box-t\">1. QUARRY DETAILS</div>" +
+      "<label class=\"wqh-lbl\">Quarry Name *</label><input class=\"wqh-inp\" name=\"quarryName\" required value=\"" + esc(ex ? ex.name : "") + "\" placeholder=\"e.g. Bartlett's Quarry\" />" +
+      "<div class=\"wqh-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wqh-lbl\">Material / Type</label><input class=\"wqh-inp\" name=\"material\" value=\"" + esc(ex ? (ex.material || ex.type || "") : "") + "\" placeholder=\"e.g. Sandstone / Crushed Rock\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Location / Suburb</label><input class=\"wqh-inp\" name=\"location\" value=\"" + esc(ex ? (ex.location || ex.address || "") : "") + "\" placeholder=\"e.g. Allansford VIC\" /></div>" +
+      "</div>" +
+      "<label class=\"wqh-lbl\" style=\"margin-top:6px;\">Notes (Optional)</label><input class=\"wqh-inp\" name=\"notes\" value=\"" + esc(ex ? (ex.notes || "") : "") + "\" placeholder=\"Tipping rules, weighbridge hours...\" /></div>" +
+
+      "<div class=\"wqh-box\"><div class=\"wqh-box-t\">2. PRIMARY CONTACT (SUB-CATEGORY)</div>" +
+      "<div class=\"wqh-2col\">" +
+      "<div><label class=\"wqh-lbl\">Contact Name</label><input class=\"wqh-inp\" name=\"pName\" value=\"" + esc(p.name || "") + "\" placeholder=\"Primary contact\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Role</label><input class=\"wqh-inp\" name=\"pRole\" value=\"" + esc(p.role || "") + "\" placeholder=\"Quarry Mgr / Weighbridge\" /></div>" +
+      "</div>" +
+      "<div class=\"wqh-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wqh-lbl\">Phone</label><input class=\"wqh-inp\" name=\"pPhone\" type=\"tel\" value=\"" + esc(p.phone || "") + "\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Email</label><input class=\"wqh-inp\" name=\"pEmail\" type=\"email\" value=\"" + esc(p.email || "") + "\" /></div>" +
+      "</div></div>" +
+
+      "<div class=\"wqh-box\"><div class=\"wqh-box-t\">3. SECONDARY CONTACT (OPTIONAL)</div>" +
+      "<div class=\"wqh-2col\">" +
+      "<div><label class=\"wqh-lbl\">Contact Name</label><input class=\"wqh-inp\" name=\"sName\" value=\"" + esc(s.name || "") + "\" placeholder=\"Optional backup contact\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Role</label><input class=\"wqh-inp\" name=\"sRole\" value=\"" + esc(s.role || "") + "\" /></div>" +
+      "</div>" +
+      "<div class=\"wqh-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wqh-lbl\">Phone</label><input class=\"wqh-inp\" name=\"sPhone\" type=\"tel\" value=\"" + esc(s.phone || "") + "\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Email</label><input class=\"wqh-inp\" name=\"sEmail\" type=\"email\" value=\"" + esc(s.email || "") + "\" /></div>" +
+      "</div></div>" +
+
+      "<div style=\"display:flex;gap:8px;\"><button type=\"submit\" class=\"wqh-btn wqh-gold\" style=\"flex:2;\">" + submitLbl + "</button>" + delBtn + "</div></form>";
+    openQModal(hdrTitle, body);
+  };
+
+  window.openEditProductModal = function(quarryId, prodId) {
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+    var q = quarries.find(function(x) { return String(x.id) === String(quarryId); });
+    if (!q) return;
+    var pr = (q.products || []).find(function(item) { return String(item.id) === String(prodId); });
+    if (!pr) return;
+    var body = "<form id=\"wqh-prod-form\" data-qid=\"" + esc(q.id) + "\" data-pid=\"" + esc(pr.id) + "\" style=\"display:flex;flex-direction:column;gap:10px;\">" +
+      "<div class=\"wqh-box\"><div class=\"wqh-box-t\">QUARRY: " + esc(q.name) + "</div>" +
+      "<label class=\"wqh-lbl\">Product Name *</label><input class=\"wqh-inp\" name=\"prodName\" required value=\"" + esc(pr.name) + "\" />" +
+      "<div class=\"wqh-2col\" style=\"margin-top:6px;\">" +
+      "<div><label class=\"wqh-lbl\">Spec / Grade (Optional)</label><input class=\"wqh-inp\" name=\"prodSpec\" value=\"" + esc(pr.spec || "") + "\" placeholder=\"e.g. Class 2 / Screened\" /></div>" +
+      "<div><label class=\"wqh-lbl\">Rate / Notes (Optional)</label><input class=\"wqh-inp\" name=\"prodNote\" value=\"" + esc(pr.note || "") + "\" /></div>" +
+      "</div></div>" +
+      "<div style=\"display:flex;gap:8px;\"><button type=\"submit\" class=\"wqh-btn wqh-gold\" style=\"flex:2;\">SAVE PRODUCT</button>" +
+      "<button type=\"button\" class=\"wqh-btn wqh-red\" data-wqh-act=\"delete-product\" data-qid=\"" + esc(q.id) + "\" data-pid=\"" + esc(pr.id) + "\" style=\"flex:1;\">DELETE PRODUCT</button></div></form>";
+    openQModal("EDIT QUARRY PRODUCT", body);
+  };
+
+  window.deleteQuarryNow = function(qid) {
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+    var target = quarries.find(function(q) { return String(q.id) === String(qid); });
+    if (!target) return;
+    if (!window.confirm("Delete quarry \"" + target.name + "\" and its product list?")) return;
+    st.quarries = quarries.filter(function(q) { return String(q.id) !== String(qid); });
+    saveState(); closeQModal(); rerender();
+  };
+
+  window.deleteProductNow = function(qid, pid) {
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+    var q = quarries.find(function(x) { return String(x.id) === String(qid); });
+    if (!q) return;
+    var pr = (q.products || []).find(function(item) { return String(item.id) === String(pid); });
+    if (!pr) return;
+    if (!window.confirm("Delete product \"" + pr.name + "\" from " + q.name + "?")) return;
+    q.products = (q.products || []).filter(function(item) { return String(item.id) !== String(pid); });
+    saveState(); closeQModal(); rerender();
+  };
+
+  function decorateQuarriesSection() {
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+    var bodyEl = document.getElementById("tab-content");
+    if (!bodyEl) return;
+    var headings = Array.from(bodyEl.querySelectorAll("h2"));
+    var qHdr = headings.find(function(h2) { return /UNIVERSAL QUARRIES/i.test(h2.textContent || ""); });
+    if (!qHdr) return;
+    var section = qHdr.closest("section.ind-card") || qHdr.closest(".ind-card");
+    if (!section) return;
+
+    // Wire header + QUARRY button to open quarry form
+    var hdrBar = qHdr.parentElement;
+    if (hdrBar && !hdrBar.querySelector("[data-wqh-act=\"new-quarry\"]")) {
+      var addQBtn = document.createElement("button");
+      addQBtn.type = "button";
+      addQBtn.className = "ind-btn wqh-btn wqh-gold";
+      addQBtn.setAttribute("data-wqh-act", "new-quarry");
+      addQBtn.textContent = "+ QUARRY";
+      addQBtn.style.cssText = "padding:5px 10px;background:#FFCD11;color:#0D1014;font-size:10px;";
+      // Replace or append alongside existing add button if native handler doesn't cover contacts
+      var existingAdd = hdrBar.querySelector("button");
+      if (existingAdd && existingAdd.textContent.trim().toUpperCase().indexOf("QUARRY") !== -1) {
+        existingAdd.setAttribute("data-wqh-act", "new-quarry");
+      } else {
+        hdrBar.appendChild(addQBtn);
+      }
+    }
+
+    // Match each rendered quarry block inside section
+    var blocks = Array.from(section.children).filter(function(el) { return el !== hdrBar; });
+    var container = blocks.length === 1 && blocks[0].children.length >= quarries.length ? Array.from(blocks[0].children) : blocks;
+    var quarryCards = container.filter(function(el) {
+      return el.querySelector("form") || el.querySelector("input") || el.querySelector("button");
+    });
+
+    quarryCards.forEach(function(card, idx) {
+      var q = quarries[idx];
+      if (!q) return;
+      if (!card.querySelector(".wqh-q-toolbar")) {
+        var p = q.primaryContact || {};
+        var s = q.secondaryContact || {};
+        var toolbar = document.createElement("div");
+        toolbar.className = "wqh-q-toolbar";
+        toolbar.style.cssText = "display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:8px;padding:8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:2px;";
+        var cSummary = "<div style=\"font-size:11px;color:#0F172A;\">" +
+          "<strong>Primary:</strong> " + esc(p.name || "Not set") + (p.phone ? (" (" + esc(p.phone) + ")") : "") + (p.email ? (" • " + esc(p.email)) : "") +
+          ((s.name || s.phone || s.email) ? ("<div style=\"font-size:10px;color:#334155;margin-top:2px;\"><strong>Secondary:</strong> " + esc(s.name || "") + (s.phone ? (" (" + esc(s.phone) + ")") : "") + (s.email ? (" • " + esc(s.email)) : "") + "</div>") : "") +
+          "</div>";
+        var btns = "<div style=\"display:flex;gap:4px;\">" +
+          "<button type=\"button\" class=\"wqh-btn wqh-gold\" data-wqh-act=\"edit-quarry\" data-qid=\"" + esc(q.id) + "\">EDIT</button>" +
+          "<button type=\"button\" class=\"wqh-btn wqh-red\" data-wqh-act=\"delete-quarry\" data-qid=\"" + esc(q.id) + "\">DEL</button>" +
+          "</div>";
+        toolbar.innerHTML = cSummary + btns;
+        card.insertBefore(toolbar, card.firstChild);
+      }
+
+      // Wire product chips so tapping edit or delete works cleanly on every product
+      var prodForm = card.querySelector("form");
+      if (prodForm && !prodForm.dataset.wqhBound) {
+        prodForm.dataset.wqhBound = "1";
+        prodForm.addEventListener("submit", function(ev) {
+          var inp = prodForm.querySelector("input[type=\"text\"], input:not([type=\"hidden\"])");
+          var val = inp ? String(inp.value || "").trim() : "";
+          if (!val) return;
+          ev.preventDefault(); ev.stopPropagation();
+          q.products.push({ id: "prd_" + Date.now() + "_" + Math.floor(Math.random()*1000), name: val });
+          if (inp) inp.value = "";
+          saveState(); rerender();
+        }, true);
+      }
+
+      if (!card.querySelector(".wqh-prod-list")) {
+        var pList = document.createElement("div");
+        pList.className = "wqh-prod-list";
+        pList.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px 0;";
+        (q.products || []).forEach(function(pr) {
+          var chip = document.createElement("div");
+          chip.style.cssText = "display:inline-flex;align-items:center;gap:4px;background:#0D1014;color:#FFF;padding:4px 7px;border-radius:2px;font-size:10px;font-weight:700;";
+          chip.innerHTML = "<span>" + esc(pr.name) + (pr.spec ? (" (" + esc(pr.spec) + ")") : "") + "</span>" +
+            "<button type=\"button\" data-wqh-act=\"edit-product\" data-qid=\"" + esc(q.id) + "\" data-pid=\"" + esc(pr.id) + "\" style=\"background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:1px 5px;font-size:9px;font-weight:800;cursor:pointer;\">EDIT</button>" +
+            "<button type=\"button\" data-wqh-act=\"delete-product\" data-qid=\"" + esc(q.id) + "\" data-pid=\"" + esc(pr.id) + "\" style=\"background:#DC2626;color:#FFF;border:none;border-radius:2px;padding:1px 5px;font-size:9px;font-weight:800;cursor:pointer;\">✕</button>";
+          pList.appendChild(chip);
+        });
+        if (prodForm && prodForm.parentElement === card) {
+          card.insertBefore(pList, prodForm);
+        } else {
+          card.appendChild(pList);
+        }
+      }
+    });
+  }
+
+  document.addEventListener("submit", function(ev) {
+    var f = ev && ev.target;
+    if (!f) return;
+    var st = getState();
+    if (!st) return;
+    var quarries = ensureQuarries(st);
+
+    if (f.id === "wqh-quarry-form") {
+      ev.preventDefault();
+      var fd = new FormData(f);
+      var qName = String(fd.get("quarryName") || "").trim();
+      if (!qName) return;
+      var pC = { name: String(fd.get("pName") || "").trim(), role: String(fd.get("pRole") || "").trim(), phone: String(fd.get("pPhone") || "").trim(), email: String(fd.get("pEmail") || "").trim() };
+      var sC = { name: String(fd.get("sName") || "").trim(), role: String(fd.get("sRole") || "").trim(), phone: String(fd.get("sPhone") || "").trim(), email: String(fd.get("sEmail") || "").trim() };
+      var qid = f.getAttribute("data-qid") || "";
+      var ex = qid ? quarries.find(function(q) { return String(q.id) === String(qid); }) : null;
+      if (ex) {
+        ex.name = qName; ex.quarryName = qName;
+        ex.material = String(fd.get("material") || "").trim();
+        ex.location = String(fd.get("location") || "").trim();
+        ex.notes = String(fd.get("notes") || "").trim();
+        ex.primaryContact = pC; ex.secondaryContact = sC;
+        ex.contactName = pC.name; ex.phone = pC.phone; ex.email = pC.email;
+      } else {
+        quarries.push({
+          id: "qry_" + Date.now(),
+          name: qName, quarryName: qName,
+          material: String(fd.get("material") || "").trim(),
+          location: String(fd.get("location") || "").trim(),
+          notes: String(fd.get("notes") || "").trim(),
+          products: [],
+          primaryContact: pC, secondaryContact: sC,
+          contactName: pC.name, phone: pC.phone, email: pC.email
+        });
+      }
+      saveState(); closeQModal(); rerender();
+      return;
+    }
+
+    if (f.id === "wqh-prod-form") {
+      ev.preventDefault();
+      var fd2 = new FormData(f);
+      var pName = String(fd2.get("prodName") || "").trim();
+      if (!pName) return;
+      var qid2 = f.getAttribute("data-qid") || "";
+      var pid2 = f.getAttribute("data-pid") || "";
+      var q2 = quarries.find(function(x) { return String(x.id) === String(qid2); });
+      if (!q2) return;
+      var pr2 = (q2.products || []).find(function(item) { return String(item.id) === String(pid2); });
+      if (pr2) {
+        pr2.name = pName;
+        pr2.spec = String(fd2.get("prodSpec") || "").trim();
+        pr2.note = String(fd2.get("prodNote") || "").trim();
+      }
+      saveState(); closeQModal(); rerender();
+    }
+  }, true);
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var el = (t && typeof t.closest === "function") ? t.closest("[data-wqh-act]") : null;
+    if (el) {
+      ev.preventDefault(); ev.stopPropagation();
+      var act = el.getAttribute("data-wqh-act");
+      var qid = el.getAttribute("data-qid") || "";
+      var pid = el.getAttribute("data-pid") || "";
+      if (act === "close") closeQModal();
+      else if (act === "new-quarry") window.openQuarryForm("");
+      else if (act === "edit-quarry") window.openQuarryForm(qid);
+      else if (act === "delete-quarry") window.deleteQuarryNow(qid);
+      else if (act === "edit-product") window.openEditProductModal(qid, pid);
+      else if (act === "delete-product") window.deleteProductNow(qid, pid);
+      return;
+    }
+    setTimeout(decorateQuarriesSection, 70);
+  }, false);
+
+  setTimeout(decorateQuarriesSection, 150);
+})();
+</script>
+<!-- WAYNMAR_QUARRY_HUB_END -->
+<!-- WAYNMAR_CONTACT_HUB_START -->
+<style id="waynmar-contact-hub-css">
+  #wchub-overlay { position: fixed; inset: 0; background: rgba(13,16,20,0.85); z-index: 10001; display: none; align-items: center; justify-content: center; padding: 12px; }
+  .wchub-dialog { width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; background: #FFFFFF; border: 2px solid #0D1014; border-radius: 2px; overflow: hidden; }
+  .wchub-hdr { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #0D1014; color: #FFCD11; font-weight: 900; font-size: 12px; }
+  .wchub-x { background: transparent; border: 1px solid #475569; color: #FFF; padding: 2px 8px; border-radius: 2px; font-weight: 800; cursor: pointer; }
+  .wchub-body { padding: 12px; overflow-y: auto; }
+  .wchub-flt { flex: 1; padding: 6px 8px; border: 1px solid #0D1014; background: #F1F5F9; color: #0F172A; font-weight: 800; font-size: 10px; border-radius: 2px; cursor: pointer; }
+  .wchub-flt-on { background: #FFCD11; color: #0D1014; }
+  .wchub-org { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 2px; padding: 10px; }
+  .wchub-ccard { background: #161C24; color: #FFF; padding: 8px 10px; border-left: 3px solid #FFCD11; border-radius: 2px; }
+  .wchub-ctier { font-size: 9px; font-weight: 900; letter-spacing: 0.4px; }
+  .wchub-call-link { display: inline-flex; align-items: center; gap: 4px; background: #16A34A; color: #FFFFFF; padding: 4px 8px; border-radius: 2px; font-size: 11px; font-weight: 800; text-decoration: none; }
+  .wchub-mail-link { display: inline-flex; align-items: center; gap: 4px; background: #0284C7; color: #FFFFFF; padding: 4px 8px; border-radius: 2px; font-size: 11px; font-weight: 800; text-decoration: none; }
+  .wchub-mini-btn { background: #0D1014; color: #FFCD11; border: none; border-radius: 2px; padding: 5px 8px; font-size: 10px; font-weight: 800; cursor: pointer; }
+</style>
+<script id="waynmar-contact-hub-js">
+(function() {
+  if (window.__waynmarContactHubActive) return;
+  window.__waynmarContactHubActive = true;
+
+  function getState() {
+    if (typeof window.__waynmarGetState === "function") return window.__waynmarGetState();
+    if (typeof state === "object" && state) return state;
+    return null;
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function telHref(phone) {
+    var cleaned = String(phone || "").replace(/[^+0-9]/g, "");
+    return "tel:" + (cleaned || String(phone || "").trim());
+  }
+
+  function openCHModal(titleHtml, bodyHtml) {
+    var ov = document.getElementById("wchub-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wchub-overlay";
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = "<div class=\"wchub-dialog\">" +
+      "<div class=\"wchub-hdr\"><span>" + titleHtml + "</span><button type=\"button\" class=\"wchub-x\" data-wchub-act=\"close\">✕</button></div>" +
+      "<div class=\"wchub-body\">" + bodyHtml + "</div>" +
+      "</div>";
+    ov.style.display = "flex";
+  }
+
+  function closeCHModal() {
+    var ov = document.getElementById("wchub-overlay");
+    if (ov) ov.style.display = "none";
+  }
+
+  function renderContactCard(tierLabel, accentColor, cObj) {
+    var c = cObj || {};
+    var name = String(c.name || "").trim();
+    var role = String(c.role || "").trim();
+    var phone = String(c.phone || "").trim();
+    var email = String(c.email || "").trim();
+    if (!name && !phone && !email && !role) {
+      return "<div class=\"wchub-ccard\" style=\"border-left-color:" + accentColor + ";opacity:0.75;\"><div class=\"wchub-ctier\" style=\"color:" + accentColor + ";\">" + esc(tierLabel) + "</div><div style=\"font-size:11px;color:#94A3B8;margin-top:2px;\">Not configured</div></div>";
+    }
+    var roleBadge = role ? (" <span style=\"color:#94A3B8;font-weight:600;\">• " + esc(role) + "</span>") : "";
+    var callBtn = phone ? ("<a href=\"" + esc(telHref(phone)) + "\" class=\"wchub-call-link\">📞 CALL " + esc(phone) + "</a>") : "<span style=\"font-size:11px;color:#64748B;\">No phone</span>";
+    var mailBtn = email ? ("<a href=\"mailto:" + esc(email) + "\" class=\"wchub-mail-link\">✉ " + esc(email) + "</a>") : "";
+    return "<div class=\"wchub-ccard\" style=\"border-left-color:" + accentColor + ";\">" +
+      "<div class=\"wchub-ctier\" style=\"color:" + accentColor + ";\">" + esc(tierLabel) + "</div>" +
+      "<div style=\"font-size:13px;font-weight:800;color:#FFFFFF;margin-top:2px;\">" + esc(name || "Unnamed Contact") + roleBadge + "</div>" +
+      "<div style=\"display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center;\">" + callBtn + mailBtn + "</div>" +
+      "</div>";
+  }
+
+  window.openContactHub = function(filterMode) {
+    var st = getState();
+    if (!st) return;
+    var mode = filterMode || "all";
+    var entries = [];
+
+    (Array.isArray(st.clients) ? st.clients : []).forEach(function(c) {
+      if (!c) return;
+      entries.push({
+        kind: "CLIENT",
+        id: c.id || "",
+        orgName: c.businessName || c.name || "Unnamed Client",
+        subInfo: c.address || c.abn || "",
+        primary: c.primaryContact || { name: c.contactName || "", phone: c.phone || "", email: c.email || "" },
+        secondary: c.secondaryContact || {}
+      });
+    });
+
+    (Array.isArray(st.quarries) ? st.quarries : []).forEach(function(q) {
+      if (!q) return;
+      entries.push({
+        kind: "QUARRY",
+        id: q.id || "",
+        orgName: q.name || q.quarryName || "Unnamed Quarry",
+        subInfo: q.material || q.location || "",
+        primary: q.primaryContact || { name: q.contactName || "", phone: q.phone || "", email: q.email || "" },
+        secondary: q.secondaryContact || {}
+      });
+    });
+
+    var filtered = entries.filter(function(item) {
+      if (mode === "clients") return item.kind === "CLIENT";
+      if (mode === "quarries") return item.kind === "QUARRY";
+      return true;
+    });
+
+    var filterBar = "<div style=\"display:flex;gap:6px;margin-bottom:10px;\">" +
+      "<button type=\"button\" class=\"wchub-flt " + (mode === "all" ? "wchub-flt-on" : "") + "\" data-wchub-act=\"open-hub\" data-wchub-mode=\"all\">ALL (" + entries.length + ")</button>" +
+      "<button type=\"button\" class=\"wchub-flt " + (mode === "clients" ? "wchub-flt-on" : "") + "\" data-wchub-act=\"open-hub\" data-wchub-mode=\"clients\">CLIENTS</button>" +
+      "<button type=\"button\" class=\"wchub-flt " + (mode === "quarries" ? "wchub-flt-on" : "") + "\" data-wchub-act=\"open-hub\" data-wchub-mode=\"quarries\">QUARRIES</button>" +
+      "</div>";
+
+    var cardsHtml = filtered.length ? filtered.map(function(item) {
+      var badgeBg = item.kind === "CLIENT" ? "#FFCD11" : "#0099B8";
+      var badgeFg = item.kind === "CLIENT" ? "#0D1014" : "#FFFFFF";
+      var openAction = item.kind === "CLIENT" ? "open-client-hub" : "edit-quarry";
+      var openLabel = item.kind === "CLIENT" ? "CLIENT HUB" : "EDIT QUARRY";
+      return "<div class=\"wchub-org\">" +
+        "<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;\">" +
+        "<div><span style=\"background:" + badgeBg + ";color:" + badgeFg + ";padding:2px 6px;border-radius:2px;font-size:9px;font-weight:900;margin-right:6px;\">" + item.kind + "</span>" +
+        "<strong style=\"font-size:13px;color:#0F172A;\">" + esc(item.orgName) + "</strong>" +
+        (item.subInfo ? ("<div style=\"font-size:11px;color:#475569;margin-top:2px;\">" + esc(item.subInfo) + "</div>") : "") +
+        "</div>" +
+        "<button type=\"button\" class=\"wchub-mini-btn\" data-wchub-act=\"" + openAction + "\" data-wchub-id=\"" + esc(item.id) + "\">" + openLabel + "</button>" +
+        "</div>" +
+        "<div style=\"display:flex;flex-direction:column;gap:6px;\">" +
+        renderContactCard("PRIMARY CONTACT", "#FFCD11", item.primary) +
+        renderContactCard("SECONDARY CONTACT (OPTIONAL)", "#0099B8", item.secondary) +
+        "</div></div>";
+    }).join("") : "<div style=\"padding:12px;font-size:12px;color:#475569;\">No contacts found for this filter.</div>";
+
+    openCHModal("CONTACT HUB • TAP NUMBER TO CALL", filterBar + "<div style=\"display:flex;flex-direction:column;gap:10px;\">" + cardsHtml + "</div>");
+  };
+
+  function ensureTelLinksInOpenModals() {
+    var containers = [document.getElementById("wch-overlay"), document.getElementById("wqh-overlay"), document.getElementById("modal")];
+    containers.forEach(function(box) {
+      if (!box) return;
+      box.querySelectorAll("a[href^=\"tel:\"]").forEach(function(a) {
+        var href = a.getAttribute("href") || "";
+        var num = href.replace(/^tel:/, "").replace(/[^+0-9]/g, "");
+        if (num) a.setAttribute("href", "tel:" + num);
+        if (!a.dataset.telStyled) {
+          a.dataset.telStyled = "1";
+          a.style.display = "inline-flex";
+          a.style.alignItems = "center";
+          a.style.gap = "4px";
+          a.style.padding = "3px 8px";
+          a.style.background = "#16A34A";
+          a.style.color = "#FFFFFF";
+          a.style.borderRadius = "2px";
+          a.style.fontWeight = "800";
+          a.style.textDecoration = "none";
+        }
+      });
+    });
+  }
+
+  function injectContactHubLauncher() {
+    var bodyEl = document.getElementById("tab-content");
+    if (!bodyEl) return;
+    var headings = Array.from(bodyEl.querySelectorAll("h2"));
+    var clientsHdr = headings.find(function(h2) { return /^CLIENTS\b/i.test((h2.textContent || "").trim()); });
+    if (clientsHdr && clientsHdr.parentElement && !clientsHdr.parentElement.querySelector("[data-wchub-act=\"open-hub\"]")) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ind-btn";
+      btn.setAttribute("data-wchub-act", "open-hub");
+      btn.setAttribute("data-wchub-mode", "all");
+      btn.textContent = "CONTACTS";
+      btn.style.cssText = "padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;margin-right:4px;";
+      var addBtn = clientsHdr.parentElement.querySelector("[data-action=\"open-add-client\"]");
+      if (addBtn) clientsHdr.parentElement.insertBefore(btn, addBtn);
+      else clientsHdr.parentElement.appendChild(btn);
+    }
+    ensureTelLinksInOpenModals();
+  }
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var el = (t && typeof t.closest === "function") ? t.closest("[data-wchub-act]") : null;
+    if (el) {
+      ev.preventDefault(); ev.stopPropagation();
+      var act = el.getAttribute("data-wchub-act");
+      var mode = el.getAttribute("data-wchub-mode") || "all";
+      var id = el.getAttribute("data-wchub-id") || "";
+      if (act === "close") closeCHModal();
+      else if (act === "open-hub") window.openContactHub(mode);
+      else if (act === "open-client-hub") { closeCHModal(); if (typeof window.openClientHub === "function") window.openClientHub(id); }
+      else if (act === "edit-quarry") { closeCHModal(); if (typeof window.openQuarryForm === "function") window.openQuarryForm(id); }
+      return;
+    }
+    setTimeout(injectContactHubLauncher, 80);
+  }, false);
+
+  setInterval(ensureTelLinksInOpenModals, 500);
+  setTimeout(injectContactHubLauncher, 150);
+})();
+</script>
+<!-- WAYNMAR_CONTACT_HUB_END -->
+<!-- WAYNMAR_NOTIF_FUEL_START -->
+<script id="waynmar-notif-fuel-js">
+(function() {
+  if (window.__waynmarNotifFuelActive) return;
+  window.__waynmarNotifFuelActive = true;
+  var LOW_FUEL_THRESHOLD = 30;
+  var lastShiftStateKey = null;
+  var pendingClockOff = null;
+
+  function getState() {
+    if (typeof window.__waynmarGetState === "function") return window.__waynmarGetState();
+    if (typeof state === "object" && state) return state;
+    return null;
+  }
+
+  function saveState() {
+    if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
+    else if (typeof saveAppState === "function") saveAppState();
+  }
+
+  function rerender() {
+    if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
+    else if (typeof renderCurrentTab === "function") renderCurrentTab();
+  }
+
+  function todayKey() {
+    var d = new Date();
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var dd = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + mm + "-" + dd;
+  }
+
+  function getActiveShiftForCurrentUser(st) {
+    if (!st || !st.activeShifts) return null;
+    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : null;
+    if (uid && st.activeShifts[uid]) return st.activeShifts[uid];
+    var keys = Object.keys(st.activeShifts);
+    for (var i = 0; i < keys.length; i++) {
+      if (st.activeShifts[keys[i]]) return st.activeShifts[keys[i]];
+    }
+    return null;
+  }
+
+  function syncShiftNotification() {
+    var st = getState();
+    var sh = getActiveShiftForCurrentUser(st);
+    var isOn = !!(sh && (sh.clockInAt || sh.startedAt || sh.id));
+    var label = isOn ? ("Shift active since " + (sh.clockInAt ? new Date(sh.clockInAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "clock-on")) : "";
+    var sig = (isOn ? "1:" : "0:") + label;
+    if (sig === lastShiftStateKey) return;
+    lastShiftStateKey = sig;
+    try {
+      if (window.WaynmarNotifBridge && typeof window.WaynmarNotifBridge.setShiftClockedOn === "function") {
+        window.WaynmarNotifBridge.setShiftClockedOn(isOn, label);
+      }
+    } catch (_) {}
+  }
+
+  function checkServiceDueOnce(st) {
+    if (!st || !Array.isArray(st.machines)) return;
+    if (!window.WaynmarNotifBridge || typeof window.WaynmarNotifBridge.notifyServiceDueOnce !== "function") return;
+    st.machines.forEach(function(m) {
+      if (!m || m.urgentRepair) return;
+      var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
+      var cur = Number(m.smuHours || 0);
+      if (nextDue > 0 && cur >= nextDue) {
+        var mId = String(m.id || m.fleetNo || m.name || "");
+        var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
+        var unit = m.unitType || "hrs";
+        window.WaynmarNotifBridge.notifyServiceDueOnce(mId, mLbl, "Due @ " + nextDue + unit + " (Current: " + cur.toFixed(1) + unit + ")", String(nextDue));
+      }
+    });
+  }
+
+  function checkDailyLowFuel(st) {
+    if (!st || !Array.isArray(st.machines)) return;
+    if (!window.WaynmarNotifBridge || typeof window.WaynmarNotifBridge.notifyLowFuelOnceDaily !== "function") return;
+    var day = todayKey();
+    st.machines.forEach(function(m) {
+      if (!m) return;
+      var rawFuel = (m.fuelLevel != null && m.fuelLevel !== "") ? Number(m.fuelLevel) : ((m.fuelPct != null && m.fuelPct !== "") ? Number(m.fuelPct) : NaN);
+      if (!isNaN(rawFuel) && rawFuel >= 0 && rawFuel < LOW_FUEL_THRESHOLD) {
+        var mId = String(m.id || m.fleetNo || m.name || "");
+        var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
+        window.WaynmarNotifBridge.notifyLowFuelOnceDaily(mId, mLbl, rawFuel, day);
+      }
+    });
+  }
+
+  function isNonTelematicsMachine(m) {
+    if (!m) return true;
+    var hasSerial = !!(m.serialNumber || m.visionLinkSerial || m.vlSerial || m.telematicsId);
+    var hasFlag = m.hasTelematics === true || m.telematics === true;
+    return !(hasSerial || hasFlag);
+  }
+
+  function findMachineForClockOffEl(el) {
+    var st = getState();
+    if (!st || !Array.isArray(st.machines)) return null;
+    var mid = el.getAttribute("data-machine-id") || el.getAttribute("data-id") || "";
+    if (mid) {
+      var found = st.machines.find(function(x) { return x && String(x.id) === String(mid); });
+      if (found) return found;
+    }
+    var sh = getActiveShiftForCurrentUser(st);
+    var activeMid = (sh && (sh.machineId || sh.activeMachineId)) || st.activeMachineId || "";
+    if (activeMid) {
+      var f2 = st.machines.find(function(x) { return x && String(x.id) === String(activeMid); });
+      if (f2) return f2;
+    }
+    return null;
+  }
+
+  function promptOptionalManualFuel(machine, targetEl) {
+    var curVal = (machine && machine.fuelLevel != null) ? machine.fuelLevel : "";
+    var lbl = [machine.fleetNo, machine.make, machine.model].filter(Boolean).join(" ") || machine.name || "Machine";
+    var ans = window.prompt("Clocking off " + lbl + " (no telematics). Optional fuel % (0–100, or leave blank to skip):", curVal);
+    if (ans !== null && String(ans).trim() !== "") {
+      var num = parseFloat(String(ans).replace("%", "").trim());
+      if (!isNaN(num) && num >= 0 && num <= 100) {
+        machine.fuelLevel = num;
+        machine.fuelPct = num;
+        saveState();
+        checkDailyLowFuel(getState());
+      }
+    }
+    pendingClockOff = { el: targetEl, ts: Date.now() };
+    if (targetEl && typeof targetEl.click === "function") {
+      targetEl.click();
+    }
+  }
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var el = (t && typeof t.closest === "function") ? t.closest("button, [data-action]") : null;
+    if (el) {
+      if (pendingClockOff && pendingClockOff.el === el && (Date.now() - pendingClockOff.ts) < 1200) {
+        pendingClockOff = null;
+        setTimeout(function() { var s = getState(); syncShiftNotification(); checkServiceDueOnce(s); checkDailyLowFuel(s); rerender(); }, 120);
+        return;
+      }
+      var act = String(el.getAttribute("data-action") || "").toLowerCase();
+      var txt = String(el.textContent || "").toUpperCase();
+      var isMachineClockOff = (act.indexOf("clock-off") !== -1 || act.indexOf("log-off") !== -1 || act.indexOf("end-machine") !== -1 || txt.indexOf("CLOCK OFF") !== -1 || txt.indexOf("LOG OFF") !== -1) && act.indexOf("shift") === -1;
+      if (isMachineClockOff) {
+        var m = findMachineForClockOffEl(el);
+        if (m && isNonTelematicsMachine(m)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          promptOptionalManualFuel(m, el);
+          return;
+        }
+      }
+    }
+    setTimeout(function() {
+      var s = getState();
+      syncShiftNotification();
+      checkServiceDueOnce(s);
+      checkDailyLowFuel(s);
+    }, 150);
+  }, true);
+
+  setInterval(function() {
+    var s = getState();
+    syncShiftNotification();
+    checkServiceDueOnce(s);
+    checkDailyLowFuel(s);
+  }, 2000);
+
+  setTimeout(function() {
+    var s = getState();
+    syncShiftNotification();
+    checkServiceDueOnce(s);
+    checkDailyLowFuel(s);
+  }, 600);
+})();
+</script>
+<!-- WAYNMAR_NOTIF_FUEL_END -->
+<!-- WAYNMAR_HOURLY_VL_START -->
+<script id="waynmar-hourly-vl-js">
+(function() {
+  if (window.__waynmarHourlyVlActive) return;
+  window.__waynmarHourlyVlActive = true;
+  var HOUR_MS = 60 * 60 * 1000;
+  var PREF_ENABLED = "waynmar_vl_hourly_enabled_v1";
+  var PREF_LAST_RUN = "waynmar_vl_hourly_last_ms_v1";
+  var running = false;
+
+  function isHourlyEnabled() {
+    try { return localStorage.getItem(PREF_ENABLED) !== "0"; } catch (_) { return true; }
+  }
+
+  function getLastRunMs() {
+    try { return Number(localStorage.getItem(PREF_LAST_RUN) || "0") || 0; } catch (_) { return 0; }
+  }
+
+  function setLastRunMs(ms) {
+    try { localStorage.setItem(PREF_LAST_RUN, String(ms)); } catch (_) {}
+  }
+
+  function goToMachinesTab() {
+    var target = document.querySelector("[data-tab=\"fleet\"], [data-nav=\"fleet\"], [data-action=\"nav-tab\"][data-tab=\"fleet\"], button[data-target=\"fleet\"]");
+    if (target && typeof target.click === "function") {
+      target.click();
+      return true;
+    }
+    if (typeof window.switchTab === "function") { window.switchTab("fleet"); return true; }
+    if (typeof switchTab === "function") { switchTab("fleet"); return true; }
+    return false;
+  }
+
+  function isUserBusy() {
+    var ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/i.test(ae.tagName || "")) return true;
+    var overlays = ["#wch-overlay", "#wqh-overlay", "#wchub-overlay"];
+    for (var i = 0; i < overlays.length; i++) {
+      var el = document.querySelector(overlays[i]);
+      if (el && window.getComputedStyle(el).display !== "none") return true;
+    }
+    return false;
+  }
+
+  function triggerVisionLinkPortal() {
+    try {
+      var cap = window.Capacitor;
+      var plug = cap && cap.Plugins && cap.Plugins.VisionLinkCapture;
+      if (plug && typeof plug.openPortal === "function") {
+        plug.openPortal({ url: "https://vl.cat.com", backgroundSync: true });
+        return true;
+      }
+    } catch (_) {}
+    try {
+      if (window.WaynmarNative && typeof window.WaynmarNative.openPortal === "function") {
+        window.WaynmarNative.openPortal("https://vl.cat.com");
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  window.waynmarRunVisionLinkHourlySync = function(force) {
+    if (running) return;
+    if (!force && !isHourlyEnabled()) return;
+    if (!force && isUserBusy()) return;
+    running = true;
+    setLastRunMs(Date.now());
+    goToMachinesTab();
+    setTimeout(function() {
+      triggerVisionLinkPortal();
+      setTimeout(function() { running = false; }, 1500);
+    }, 120);
+  };
+
+  window.waynmarSetVisionLinkHourlyEnabled = function(enabled) {
+    try { localStorage.setItem(PREF_ENABLED, enabled ? "1" : "0"); } catch (_) {}
+  };
+
+  function checkHourlyTick() {
+    if (!isHourlyEnabled()) return;
+    if (document.hidden) return;
+    if (isUserBusy()) return;
+    var now = Date.now();
+    var last = getLastRunMs();
+    if (!last || (now - last) >= HOUR_MS) {
+      window.waynmarRunVisionLinkHourlySync(false);
+    }
+  }
+
+  setInterval(checkHourlyTick, 60000);
+  document.addEventListener("visibilitychange", function() {
+    if (!document.hidden) setTimeout(checkHourlyTick, 800);
+  });
+  setTimeout(checkHourlyTick, 2500);
+})();
+</script>
+<!-- WAYNMAR_HOURLY_VL_END -->
+<!-- WAYNMAR_UPDATE_PROMPT_START -->
+<style id="waynmar-update-prompt-css">
+  #wupd-overlay { position: fixed; inset: 0; background: rgba(13,16,20,0.88); z-index: 10050; display: none; align-items: center; justify-content: center; padding: 14px; }
+  .wupd-dialog { width: 100%; max-width: 480px; background: #FFF; border: 2px solid #0D1014; border-radius: 2px; overflow: hidden; }
+  .wupd-hdr { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #0D1014; color: #FFCD11; font-weight: 900; font-size: 12px; }
+  .wupd-x { background: transparent; border: 1px solid #475569; color: #FFF; padding: 2px 8px; border-radius: 2px; font-weight: 800; cursor: pointer; }
+  .wupd-body { padding: 14px; }
+  .wupd-btn { padding: 9px 12px; border-radius: 2px; border: none; font-weight: 900; font-size: 11px; cursor: pointer; }
+  .wupd-gold { background: #FFCD11; color: #0D1014; }
+  .wupd-gray { background: #E2E8F0; color: #0F172A; }
+</style>
+<script id="waynmar-update-prompt-js">
+(function() {
+  if (window.__waynmarUpdatePromptActive) return;
+  window.__waynmarUpdatePromptActive = true;
+  var CURRENT_VERSION_CODE = 1;
+  var CURRENT_VERSION_NAME = "1.0";
+  var PREF_MANIFEST_URL = "waynmar_release_manifest_url_v1";
+  var PREF_DISMISSED_CODE = "waynmar_dismissed_ver_code_v1";
+  var checking = false;
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getManifestUrl() {
+    try {
+      var saved = localStorage.getItem(PREF_MANIFEST_URL);
+      if (saved && /^https?:\/\//i.test(saved.trim())) return saved.trim();
+    } catch (_) {}
+    return window.WAYNMAR_RELEASE_MANIFEST_URL || "";
+  }
+
+  window.waynmarSetUpdateManifestUrl = function(url) {
+    try {
+      if (url && /^https?:\/\//i.test(String(url).trim())) {
+        localStorage.setItem(PREF_MANIFEST_URL, String(url).trim());
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  function closeUpdateModal() {
+    var ov = document.getElementById("wupd-overlay");
+    if (ov) ov.style.display = "none";
+  }
+
+  function showUpdateModal(rel) {
+    var remoteCode = Number(rel.versionCode || 0);
+    if (!remoteCode || remoteCode <= CURRENT_VERSION_CODE) return;
+    var mandatory = (rel.mandatory === false) ? false : true;
+    if (!mandatory) {
+      try {
+        if (Number(localStorage.getItem(PREF_DISMISSED_CODE) || "0") >= remoteCode) return;
+      } catch (_) {}
+    }
+
+    var ov = document.getElementById("wupd-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wupd-overlay";
+      document.body.appendChild(ov);
+    }
+
+    var verText = "v" + esc(rel.versionName || remoteCode) + " (Build " + remoteCode + ") — Current: v" + esc(CURRENT_VERSION_NAME) + " (Build " + CURRENT_VERSION_CODE + ")";
+    var notesHtml = rel.notes ? ("<div style=\"font-size:12px;color:#334155;background:#F8FAFC;border:1px solid #CBD5E1;padding:8px;border-radius:2px;margin-top:8px;\">" + esc(rel.notes) + "</div>") : "";
+    var apkUrl = String(rel.apkUrl || "").trim();
+    var dlBtn = apkUrl
+      ? ("<a href=\"" + esc(apkUrl) + "\" target=\"_blank\" rel=\"noopener\" class=\"wupd-btn wupd-gold\" style=\"flex:2;text-align:center;text-decoration:none;\">DOWNLOAD &amp; INSTALL APK</a>")
+      : "<div style=\"font-size:11px;color:#DC2626;font-weight:700;\">No apkUrl in manifest</div>";
+    var laterBtn = mandatory ? "" : "<button type=\"button\" class=\"wupd-btn wupd-gray\" data-wupd-act=\"later\" data-ver=\"" + remoteCode + "\" style=\"flex:1;\">LATER</button>";
+
+    ov.innerHTML = "<div class=\"wupd-dialog\">" +
+      "<div class=\"wupd-hdr\"><span>UPDATE AVAILABLE • WAYNMAR OPS</span>" + (mandatory ? "" : "<button type=\"button\" class=\"wupd-x\" data-wupd-act=\"close\">✕</button>") + "</div>" +
+      "<div class=\"wupd-body\">" +
+      "<div style=\"font-size:13px;font-weight:800;color:#0F172A;\">A newer version is ready to install.</div>" +
+      "<div style=\"font-size:11px;color:#475569;margin-top:3px;\">" + verText + "</div>" +
+      notesHtml +
+      "<div style=\"display:flex;gap:8px;margin-top:12px;align-items:center;\">" + dlBtn + laterBtn + "</div>" +
+      "</div></div>";
+    ov.style.display = "flex";
+  }
+
+  window.waynmarCheckForAppUpdate = function(force) {
+    if (checking) return;
+    var url = getManifestUrl();
+    if (!url) return;
+    checking = true;
+    var sep = url.indexOf("?") === -1 ? "?" : "&";
+    fetch(url + sep + "t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        checking = false;
+        if (!data || typeof data !== "object") return;
+        if (force) {
+          try { localStorage.removeItem(PREF_DISMISSED_CODE); } catch (_) {}
+        }
+        showUpdateModal(data);
+      })
+      .catch(function() { checking = false; });
+  };
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var el = (t && typeof t.closest === "function") ? t.closest("[data-wupd-act]") : null;
+    if (!el) return;
+    var act = el.getAttribute("data-wupd-act");
+    if (act === "close") { closeUpdateModal(); }
+    else if (act === "later") {
+      var v = Number(el.getAttribute("data-ver") || "0");
+      try { if (v) localStorage.setItem(PREF_DISMISSED_CODE, String(v)); } catch (_) {}
+      closeUpdateModal();
+    }
+  }, false);
+
+  document.addEventListener("visibilitychange", function() {
+    if (!document.hidden) setTimeout(function() { window.waynmarCheckForAppUpdate(false); }, 900);
+  });
+  setTimeout(function() { window.waynmarCheckForAppUpdate(false); }, 1800);
+})();
+</script>
+<!-- WAYNMAR_UPDATE_PROMPT_END -->
+
+
+
+
+
+<!-- WAYNMAR_CHK_BRIDGE_START -->
+<script id="waynmar-chk-bridge-js">
+(function() {
+  if (window.__waynmarChkBridgeActive) return;
+  window.__waynmarChkBridgeActive = true;
+  var LIVE_MANIFEST_URL = "https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json";
+
+  function showStatusToast(msg, isErr) {
+    var el = document.getElementById("wupd-status-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "wupd-status-toast";
+      el.style.cssText = "position:fixed;bottom:16px;left:12px;right:12px;z-index:10060;padding:10px 12px;border-radius:2px;font-size:12px;font-weight:800;text-align:center;border:1.5px solid #0D1014;";
+      document.body.appendChild(el);
+    }
+    el.style.background = isErr ? "#FEE2E2" : "#FEF9C3";
+    el.style.color = isErr ? "#991B1B" : "#0F172A";
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(window.__wupdToastTimer);
+    window.__wupdToastTimer = setTimeout(function() { el.style.display = "none"; }, 4000);
+  }
+
+  window.waynmarCheckForAppUpdate = function(force) {
+    if (typeof window.waynmarCheckLiveExceeds === "function") {
+      window.waynmarCheckLiveExceeds();
+    }
+    fetch(LIVE_MANIFEST_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function(data) {
+        if (!data || !data.versionCode) {
+          if (force) showStatusToast("No release manifest found on Firebase.", true);
+          return;
+        }
+        if (force) {
+          showStatusToast("Checked live release: " + (data.versionName || data.versionCode) + " (Build " + data.versionCode + ")", false);
+        }
+      })
+      .catch(function(err) {
+        if (force) showStatusToast("Update check failed: " + (err && err.message ? err.message : "network/rule error"), true);
+      });
+  };
+})();
+</script>
+<!-- WAYNMAR_CHK_BRIDGE_END -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- WAYNMAR_SHIFT_EDIT_108_START -->
+<script id="waynmar-shift-edit-108-js">
+(function() {
+  if (window.__waynmarShiftEdit108) return;
+  window.__waynmarShiftEdit108 = true;
+  var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var CUR_VER = "v1.08 stable (Build 10)";
+  var apkUrl = CFG.defaultApkUrl;
+  var uiTimer = null;
+
+  function isNativeApk() {
+    try {
+      var cap = window.Capacitor;
+      return !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+    } catch (_) { return false; }
+  }
+
+  function isBrowserWeb() {
+    try {
+      if (isNativeApk()) return false;
+      return /^https?:/i.test(window.location.protocol || "");
+    } catch (_) { return false; }
+  }
+
+  function triggerApkDownload(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
+    var a = document.createElement("a");
+    a.href = apkUrl;
+    a.setAttribute("download", "waynmar-ops.apk");
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 300);
+    return false;
+  }
+
+  function parseTimeToMins(raw) {
+    if (!raw) return null;
+    var s = String(raw).trim();
+    var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/i);
+    if (m12) {
+      var hr = parseInt(m12[1], 10), mn = parseInt(m12[2], 10);
+      var ap = m12[3].toLowerCase();
+      if (ap === "pm" && hr < 12) hr += 12;
+      if (ap === "am" && hr === 12) hr = 0;
+      if (hr >= 0 && hr <= 24 && mn >= 0 && mn < 60) return hr * 60 + mn;
+    }
+    var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (m24) {
+      var h24 = parseInt(m24[1], 10), m24m = parseInt(m24[2], 10);
+      if (h24 >= 0 && h24 <= 24 && m24m >= 0 && m24m < 60) return h24 * 60 + m24m;
+    }
+    return null;
+  }
+
+  function getLabelHint(el) {
+    var parts = [el.id || "", el.name || "", el.placeholder || "", el.getAttribute("aria-label") || ""];
+    if (el.parentElement) parts.push(el.parentElement.textContent || "");
+    if (el.parentElement && el.parentElement.previousElementSibling) parts.push(el.parentElement.previousElementSibling.textContent || "");
+    return parts.join(" ").toLowerCase();
+  }
+
+  function findShiftModalScope(el) {
+    var cur = el;
+    for (var d = 0; d < 8 && cur && cur.parentElement; d++) {
+      var p = cur.parentElement;
+      var txt = (p.textContent || "").toLowerCase();
+      if (/net\s*hours|start\s*time|finish\s*time|shift\s*edit/i.test(txt)) return p;
+      cur = p;
+    }
+    return document;
+  }
+
+  function updateShiftNetHours(sourceEl) {
+    try {
+      var scope = sourceEl ? findShiftModalScope(sourceEl) : document;
+      var fields = scope.querySelectorAll("input, select");
+      var startMins = null, finishMins = null, lunchMins = 0;
+      var netInputs = [];
+      var timeSelects = [];
+
+      for (var i = 0; i < fields.length; i++) {
+        var f = fields[i];
+        var hint = getLabelHint(f);
+        if (/net\s*hours|decimal\s*hours|total\s*hours/i.test(hint) && f.tagName === "INPUT") {
+          f.setAttribute("step", "0.01");
+          f.setAttribute("min", "0");
+          netInputs.push(f);
+        } else if (/lunch\s*\(mins\)|lunch|break/i.test(hint) && f.tagName === "INPUT") {
+          var lv = parseFloat(f.value);
+          if (!isNaN(lv) && lv >= 0) lunchMins = lv;
+        } else if (/start\s*time|clock.?in|time.?in/i.test(hint)) {
+          var sm = parseTimeToMins(f.value);
+          if (sm !== null) startMins = sm;
+        } else if (/finish\s*time|end\s*time|clock.?out|time.?out/i.test(hint)) {
+          var fm = parseTimeToMins(f.value);
+          if (fm !== null) finishMins = fm;
+        } else if (f.tagName === "SELECT" && parseTimeToMins(f.value) !== null) {
+          timeSelects.push(f);
+        }
+      }
+
+      if (startMins === null && timeSelects.length >= 1) startMins = parseTimeToMins(timeSelects[0].value);
+      if (finishMins === null && timeSelects.length >= 2) finishMins = parseTimeToMins(timeSelects[1].value);
+      if (startMins === null || finishMins === null || netInputs.length === 0) return;
+
+      var diff = finishMins - startMins;
+      if (diff < 0) diff += 1440;
+      var netMins = Math.max(0, diff - lunchMins);
+      var exactDec = (netMins / 60).toFixed(2);
+
+      for (var k = 0; k < netInputs.length; k++) {
+        var inp = netInputs[k];
+        inp.setAttribute("step", "0.01");
+        if (inp.value !== exactDec) {
+          inp.value = exactDec;
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    } catch (_) {}
+  }
+
+  function onFieldEvent(ev) {
+    var t = ev && ev.target;
+    if (!t || !/^(INPUT|SELECT)$/i.test(t.tagName)) return;
+    var hint = getLabelHint(t);
+    if (/net\s*hours|decimal\s*hours/i.test(hint) && !/start|finish|end|time|lunch|break/i.test(hint)) {
+      t.setAttribute("step", "0.01");
+      return;
+    }
+    updateShiftNetHours(t);
+  }
+
+  function applyUi() {
+    try {
+      if (!document.body) return;
+      var nativeApp = isNativeApk();
+      var webApp = isBrowserWeb();
+      var btns = document.querySelectorAll("button, a");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!b) continue;
+        var txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+        if (nativeApp && (/^SYNC\s*QR$/i.test(txt) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(txt))) {
+          b.style.setProperty("display", "none", "important");
+        } else if (webApp && (/^SYNC\s*QR$/i.test(txt) || b.getAttribute("data-wqr") === "1")) {
+          b.setAttribute("data-wqr", "1");
+          b.textContent = "DOWNLOAD LATEST STABLE";
+          b.style.setProperty("background", "#FFCD11", "important");
+          b.style.setProperty("color", "#0D1014", "important");
+          b.style.setProperty("border", "2px solid #0D1014", "important");
+          b.style.setProperty("font-weight", "900", "important");
+          b.onclick = triggerApkDownload;
+        }
+      }
+      var tab = document.getElementById("tab-content");
+      var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
+      var badge = document.getElementById("waynmar-108-stable-badge");
+      if (inOps) {
+        if (!badge) {
+          badge = document.createElement("div");
+          badge.id = "waynmar-108-stable-badge";
+          badge.style.cssText = "background:#0D1014;color:#22C55E;border:1.5px solid #22C55E;border-radius:2px;padding:7px 10px;margin-bottom:8px;font-size:11px;font-weight:900;";
+          badge.textContent = "VERSION: " + CUR_VER;
+          tab.insertBefore(badge, tab.firstChild);
+        }
+      } else if (badge) {
+        badge.remove();
+      }
+      setTimeout(function() { updateShiftNetHours(null); }, 100);
+    } catch (_) {}
+  }
+
+  function sched() { if (uiTimer) clearTimeout(uiTimer); uiTimer = setTimeout(applyUi, 150); }
+  fetch(CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
+    .catch(() => {});
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", sched, { once: true });
+  } else { sched(); }
+  document.addEventListener("click", sched, true);
+  document.addEventListener("input", onFieldEvent, true);
+  document.addEventListener("change", onFieldEvent, true);
+})();
+</script>
+<!-- WAYNMAR_SHIFT_EDIT_108_END -->
+<!-- WAYNMAR_DEV_BETA_109_PROMPT_START -->
+<script id="waynmar-dev-beta-109-prompt-js">
+(function() {
+  if (window.__waynmarDevBeta109Prompt) return;
+  window.__waynmarDevBeta109Prompt = true;
+  var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var CUR_CODE = 10;
+  var CUR_VER = "v1.08 stable (Build 10)";
+  var apkUrl = CFG.defaultApkUrl;
+  var betaInfo = { versionCode: 11, versionName: "1.09 beta", betaHtmlUrl: CFG.betaHtmlUrl };
+  var uiTimer = null;
+  var swapping = false;
+
+  function isNativeApk() {
+    try {
+      var cap = window.Capacitor;
+      return !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+    } catch (_) { return false; }
+  }
+
+  function isBrowserWeb() {
+    try {
+      if (isNativeApk()) return false;
+      return /^https?:/i.test(window.location.protocol || "");
+    } catch (_) { return false; }
+  }
+
+  function isDevAccount() {
+    try {
+      var txt = (document.body && document.body.innerText) || "";
+      if (/OPS_DEV|LEAD OPS\s*&\s*DEV/i.test(txt)) return true;
+      return /OPS_DEV|LEAD OPS/i.test(JSON.stringify(localStorage || {}));
+    } catch (_) { return false; }
+  }
+
+  function triggerApkDownload(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
+    var a = document.createElement("a");
+    a.href = apkUrl;
+    a.setAttribute("download", "waynmar-ops.apk");
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 300);
+    return false;
+  }
+
+  function launchBeta109(statusEl) {
+    if (swapping) return;
+    var primary = (betaInfo && betaInfo.betaHtmlUrl) ? String(betaInfo.betaHtmlUrl) : CFG.betaHtmlUrl;
+    var urls = [primary, CFG.betaHtmlUrl, "https://rbrts16.github.io/Waynmar-ops/beta-index.html"].filter(function(v, i, a) { return v && a.indexOf(v) === i; });
+    if (statusEl) statusEl.textContent = "Downloading 1.09 beta...";
+    (function tryFetch(idx) {
+      if (idx >= urls.length) {
+        if (statusEl) statusEl.textContent = "Beta 1.09 download failed.";
+        return;
+      }
+      var sep = urls[idx].indexOf("?") === -1 ? "?t=" : "&t=";
+      fetch(urls[idx] + sep + Date.now(), { cache: "no-store" })
+        .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+        .then(function(html) {
+          if (!html || html.length < 500) return tryFetch(idx + 1);
+          swapping = true;
+          if (statusEl) statusEl.textContent = "Loading 1.09 beta...";
+          document.open();
+          document.write(html);
+          document.close();
+        })
+        .catch(function() { tryFetch(idx + 1); });
+    })(0);
+  }
+
+  function checkBetaManifest() {
+    fetch(CFG.betaDbUrl + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) {
+        if (d && Number(d.versionCode || 0) > CUR_CODE) {
+          betaInfo = d;
+          schedUi();
+        }
+      })
+      .catch(function() {});
+  }
+
+  function applyUi() {
+    try {
+      if (!document.body || swapping) return;
+      var nativeApp = isNativeApk();
+      var webApp = isBrowserWeb();
+      var btns = document.querySelectorAll("button, a");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!b || b.id === "waynmar-109-beta-install-btn") continue;
+        var txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+        if (nativeApp && (/^SYNC\s*QR$/i.test(txt) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(txt))) {
+          b.style.setProperty("display", "none", "important");
+        } else if (webApp && (/^SYNC\s*QR$/i.test(txt) || b.getAttribute("data-wqr") === "1")) {
+          b.setAttribute("data-wqr", "1");
+          b.textContent = "DOWNLOAD LATEST STABLE";
+          b.style.setProperty("background", "#FFCD11", "important");
+          b.style.setProperty("color", "#0D1014", "important");
+          b.style.setProperty("border", "2px solid #0D1014", "important");
+          b.style.setProperty("font-weight", "900", "important");
+          b.onclick = triggerApkDownload;
+        }
+      }
+      var tab = document.getElementById("tab-content");
+      var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
+      var card = document.getElementById("waynmar-108-beta-109-card");
+      if (inOps) {
+        var devMode = isDevAccount();
+        var hasBeta = devMode && betaInfo && Number(betaInfo.versionCode || 0) > CUR_CODE;
+        var betaTitle = hasBeta ? ((betaInfo.versionName || "1.09 beta") + " (Build " + betaInfo.versionCode + ")") : "";
+        if (!card) {
+          card = document.createElement("div");
+          card.id = "waynmar-108-beta-109-card";
+          card.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #22C55E;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+          card.innerHTML =
+            '<div>' +
+            '<div style="font-size:11px;font-weight:900;color:#22C55E;">VERSION: ' + CUR_VER + '</div>' +
+            '<div id="waynmar-109-beta-msg" style="font-size:10px;color:#FACC15;margin-top:2px;">' + (hasBeta ? ('Beta available: ' + betaTitle) : 'Stable channel active') + '</div>' +
+            '</div>' +
+            (hasBeta ? '<button type="button" id="waynmar-109-beta-install-btn" style="background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:7px 11px;font-size:10px;font-weight:900;cursor:pointer;">INSTALL BETA 1.09</button>' : '');
+          tab.insertBefore(card, tab.firstChild);
+          var btn = document.getElementById("waynmar-109-beta-install-btn");
+          var msgNode = document.getElementById("waynmar-109-beta-msg");
+          if (btn) btn.onclick = function() { launchBeta109(msgNode); };
+        }
+      } else if (card) {
+        card.remove();
+      }
+    } catch (_) {}
+  }
+
+  function schedUi() { if (uiTimer) clearTimeout(uiTimer); uiTimer = setTimeout(applyUi, 140); }
+
+  fetch(CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
+    .catch(() => {});
+
+  checkBetaManifest();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", schedUi, { once: true });
+  } else { schedUi(); }
+  document.addEventListener("click", schedUi, true);
+})();
+</script>
+<!-- WAYNMAR_DEV_BETA_109_PROMPT_END -->
 <!-- WAYNMAR_DT_SH_AUTO_CALC_START -->
 <script id="waynmar-dt-sh-auto-calc-js">
 (function() {
-  if (window.__waynmarDtShAutoCalc) return;
-  window.__waynmarDtShAutoCalc = true;
+  if (window.__waynmarShiftCalcRestored) return;
+  window.__waynmarShiftCalcRestored = true;
 
-  function toMins(timeStr) {
-    if (!timeStr) return null;
-    var m = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  function parseHM(v) {
+    if (!v) return null;
+    var m = String(v).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
     if (!m) return null;
     var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
     if (hh < 0 || hh > 24 || mm < 0 || mm >= 60) return null;
     return hh * 60 + mm;
   }
 
-  function setInputDirect(inp, val) {
-    if (!inp) return;
-    if (String(inp.value) === String(val)) return;
+  function writeField(el, val) {
+    if (!el || String(el.value) === String(val)) return;
     var desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
-    if (desc && typeof desc.set === "function") desc.set.call(inp, String(val));
-    else inp.value = String(val);
-    inp.dispatchEvent(new Event("input", { bubbles: true }));
-    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    if (desc && typeof desc.set === "function") desc.set.call(el, String(val));
+    else el.value = String(val);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function syncShiftEditForm() {
+  function runShiftCalc() {
     try {
-      var startEl = document.getElementById("dt-sh-start");
-      var endEl = document.getElementById("dt-sh-end");
-      var lunchEl = document.getElementById("dt-sh-lunch");
-      var hrsEl = document.getElementById("dt-sh-hrs");
-      if (!startEl || !endEl || !lunchEl || !hrsEl) return;
+      var sEl = document.getElementById("dt-sh-start");
+      var eEl = document.getElementById("dt-sh-end");
+      var lEl = document.getElementById("dt-sh-lunch");
+      var hEl = document.getElementById("dt-sh-hrs");
+      if (!sEl || !eEl || !lEl || !hEl) return;
 
-      hrsEl.setAttribute("step", "0.01");
-      hrsEl.setAttribute("min", "0");
+      hEl.setAttribute("step", "0.01");
+      hEl.setAttribute("min", "0");
 
-      var wrapId = "dt-lunch-range-wrap";
-      var wrap = document.getElementById(wrapId);
-      if (!wrap && lunchEl.parentElement) {
-        wrap = document.createElement("div");
-        wrap.id = wrapId;
-        wrap.style.cssText = "grid-column:1 / -1;background:#F8FAFC;border:1.5px solid #0D1014;padding:8px;margin-top:4px;";
-        wrap.innerHTML =
+      var boxId = "dt-lunch-controls-box";
+      var box = document.getElementById(boxId);
+      if (!box && lEl.parentElement) {
+        box = document.createElement("div");
+        box.id = boxId;
+        box.style.cssText = "grid-column:1 / -1;background:#F8FAFC;border:1.5px solid #0D1014;padding:8px;margin-top:6px;";
+        box.innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
             '<span style="font-size:10px;font-weight:900;color:#0D1014;">LUNCH BREAK</span>' +
             '<label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:900;color:#0D1014;cursor:pointer;">' +
-              '<input type="checkbox" id="dt-lunch-yesno" style="width:16px;height:16px;" />' +
-              '<span id="dt-lunch-yesno-txt">NO</span>' +
+              '<input type="checkbox" id="dt-lunch-toggle" style="width:16px;height:16px;" />' +
+              '<span id="dt-lunch-toggle-label">NO</span>' +
             '</label>' +
           '</div>' +
-          '<div id="dt-lunch-pair" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+          '<div id="dt-lunch-range-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
             '<div>' +
               '<label style="display:block;font-size:10px;font-weight:700;margin-bottom:2px;">LUNCH START</label>' +
-              '<input id="dt-lunch-start" type="time" value="12:00" class="ind-input font-mono" style="width:100%;padding:7px;" />' +
+              '<input id="dt-lunch-start-time" type="time" value="12:00" class="ind-input font-mono" style="width:100%;padding:7px;" />' +
             '</div>' +
             '<div>' +
               '<label style="display:block;font-size:10px;font-weight:700;margin-bottom:2px;">LUNCH FINISH</label>' +
-              '<input id="dt-lunch-end" type="time" value="12:30" class="ind-input font-mono" style="width:100%;padding:7px;" />' +
+              '<input id="dt-lunch-end-time" type="time" value="12:30" class="ind-input font-mono" style="width:100%;padding:7px;" />' +
             '</div>' +
           '</div>';
-        var gridRow = lunchEl.parentElement.parentElement;
-        if (gridRow && gridRow.parentElement) gridRow.parentElement.insertBefore(wrap, gridRow.nextSibling);
-        else lunchEl.parentElement.appendChild(wrap);
+        var grid = lEl.parentElement.parentElement;
+        if (grid && grid.parentElement) grid.parentElement.insertBefore(box, grid.nextSibling);
+        else lEl.parentElement.appendChild(box);
       }
 
-      var yesNo = document.getElementById("dt-lunch-yesno");
-      var yesNoTxt = document.getElementById("dt-lunch-yesno-txt");
-      var lStart = document.getElementById("dt-lunch-start");
-      var lEnd = document.getElementById("dt-lunch-end");
-      var lPair = document.getElementById("dt-lunch-pair");
+      var tog = document.getElementById("dt-lunch-toggle");
+      var togLbl = document.getElementById("dt-lunch-toggle-label");
+      var lsInp = document.getElementById("dt-lunch-start-time");
+      var leInp = document.getElementById("dt-lunch-end-time");
+      var rRow = document.getElementById("dt-lunch-range-row");
 
-      if (yesNo && !yesNo.dataset.init) {
-        yesNo.dataset.init = "1";
-        yesNo.checked = (parseFloat(lunchEl.value) || 0) > 0;
-        yesNo.addEventListener("change", function() { setTimeout(syncShiftEditForm, 10); });
-        if (lStart) lStart.addEventListener("change", function() { setTimeout(syncShiftEditForm, 10); });
-        if (lEnd) lEnd.addEventListener("change", function() { setTimeout(syncShiftEditForm, 10); });
+      if (tog && !tog.dataset.ready) {
+        tog.dataset.ready = "1";
+        tog.checked = (parseFloat(lEl.value) || 0) > 0;
+        tog.addEventListener("change", function() { setTimeout(runShiftCalc, 10); });
+        if (lsInp) lsInp.addEventListener("change", function() { setTimeout(runShiftCalc, 10); });
+        if (leInp) leInp.addEventListener("change", function() { setTimeout(runShiftCalc, 10); });
       }
 
-      var hasLunch = !!(yesNo && yesNo.checked);
-      if (yesNoTxt) yesNoTxt.textContent = hasLunch ? "YES" : "NO";
-      if (lStart) lStart.disabled = !hasLunch;
-      if (lEnd) lEnd.disabled = !hasLunch;
-      if (lPair) lPair.style.opacity = hasLunch ? "1" : "0.45";
+      var lunchActive = !!(tog && tog.checked);
+      if (togLbl) togLbl.textContent = lunchActive ? "YES" : "NO";
+      if (lsInp) lsInp.disabled = !lunchActive;
+      if (leInp) leInp.disabled = !lunchActive;
+      if (rRow) rRow.style.opacity = lunchActive ? "1" : "0.45";
 
       var breakMins = 0;
-      if (hasLunch && lStart && lEnd) {
-        var ls = toMins(lStart.value);
-        var le = toMins(lEnd.value);
-        if (ls !== null && le !== null) {
-          var lbDiff = le - ls;
-          if (lbDiff < 0) lbDiff += 1440;
-          breakMins = lbDiff;
+      if (lunchActive && lsInp && leInp) {
+        var lsM = parseHM(lsInp.value);
+        var leM = parseHM(leInp.value);
+        if (lsM !== null && leM !== null) {
+          var bDiff = leM - lsM;
+          if (bDiff < 0) bDiff += 1440;
+          breakMins = bDiff;
         }
-        setInputDirect(lunchEl, String(breakMins));
+        writeField(lEl, String(breakMins));
+      } else if (!lunchActive) {
+        writeField(lEl, "0");
+        breakMins = 0;
       } else {
-        if (!hasLunch) {
-          setInputDirect(lunchEl, "0");
-          breakMins = 0;
-        } else {
-          breakMins = Math.max(0, parseFloat(lunchEl.value) || 0);
-        }
+        breakMins = Math.max(0, parseFloat(lEl.value) || 0);
       }
 
-      var sMin = toMins(startEl.value);
-      var eMin = toMins(endEl.value);
-      if (sMin !== null && eMin !== null) {
-        var diff = eMin - sMin;
+      var sM = parseHM(sEl.value);
+      var eM = parseHM(eEl.value);
+      if (sM !== null && eM !== null) {
+        var diff = eM - sM;
         if (diff < 0) diff += 1440;
         var netDec = (Math.max(0, diff - breakMins) / 60).toFixed(2);
-        setInputDirect(hrsEl, netDec);
+        writeField(hEl, netDec);
       }
     } catch (_) {}
   }
 
-  function scheduleSync() {
-    setTimeout(syncShiftEditForm, 20);
-    setTimeout(syncShiftEditForm, 120);
-  }
-
+  function tick() { setTimeout(runShiftCalc, 20); setTimeout(runShiftCalc, 120); }
   document.addEventListener("input", function(ev) {
     var id = ev && ev.target && ev.target.id;
-    if (id === "dt-sh-start" || id === "dt-sh-end" || id === "dt-sh-lunch" || id === "dt-lunch-start" || id === "dt-lunch-end") {
-      scheduleSync();
-    }
+    if (id === "dt-sh-start" || id === "dt-sh-end" || id === "dt-sh-lunch" || id === "dt-lunch-start-time" || id === "dt-lunch-end-time") tick();
   }, true);
-
   document.addEventListener("change", function(ev) {
     var id = ev && ev.target && ev.target.id;
-    if (id === "dt-sh-start" || id === "dt-sh-end" || id === "dt-sh-lunch" || id === "dt-lunch-start" || id === "dt-lunch-end" || id === "dt-lunch-yesno") {
-      scheduleSync();
-    }
+    if (id === "dt-sh-start" || id === "dt-sh-end" || id === "dt-sh-lunch" || id === "dt-lunch-start-time" || id === "dt-lunch-end-time" || id === "dt-lunch-toggle") tick();
   }, true);
-
-  document.addEventListener("click", function() { scheduleSync(); }, true);
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scheduleSync, { once: true });
-  } else {
-    scheduleSync();
-  }
+  document.addEventListener("click", tick, true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tick, { once: true });
+  else tick();
 })();
 </script>
 <!-- WAYNMAR_DT_SH_AUTO_CALC_END -->
