@@ -2478,18 +2478,30 @@
           html += '<div><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;">EXACT CLOCK-ON / CLOCK-OFF TIMESTAMPS</div>' +
             (sessions.length === 0
               ? '<div class="ind-subcard" style="padding:10px;font-size:13px;color:#64748B;">No sessions recorded yet.</div>'
-              : '<div style="display:flex;flex-direction:column;gap:8px;">' + sessions.map(function (s) {
-                  return '<div class="ind-subcard" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
-                    '<div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
+              : '<div style="display:flex;flex-direction:column;gap:10px;">' + sessions.map(function (s, idx) {
+                  var startIso = window.waynmarToDtLocal ? window.waynmarToDtLocal(s.startedAt) : '';
+                  var endIso = (!s.isLive && s.endedAt && window.waynmarToDtLocal) ? window.waynmarToDtLocal(s.endedAt) : '';
+                  var rowKey = esc(String(s.id || ('idx_' + idx)));
+                  return '<div class="ind-subcard w-ts-inline-card" data-seg-id="' + rowKey + '" data-seg-started="' + esc(String(s.startedAt || '')) + '" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
                       '<div><strong style="font-size:15px;">' + esc(s.userName) + '</strong><div style="font-size:13px;color:#00738A;font-weight:700;">Machine: ' + esc(s.machineName) + '</div></div>' +
                       '<div style="text-align:right;">' +
-                        (s.isLive ? '<span class="badge-chip" style="background:#0099B8;color:#FFFFFF;">ACTIVE ON SITE</span>' : '<span class="badge-chip" style="background:#0D1014;color:#FFCD11;">' + Number(s.netHours || 0).toFixed(2) + ' NET HRS</span>') +
-                        '<div class="font-mono" style="font-size:11px;color:#64748B;margin-top:3px;">Lunch: ' + Number(s.breakMinutes || 0) + 'm</div>' +
+                        (s.isLive ? '<span class="badge-chip" style="background:#0099B8;color:#FFFFFF;">ACTIVE ON SITE</span>' : '<span class="badge-chip w-ts-net-badge" style="background:#0D1014;color:#FFCD11;">' + Number(s.netHours || 0).toFixed(2) + ' NET HRS</span>') +
                       '</div>' +
                     '</div>' +
-                    '<div class="font-mono" style="margin-top:8px;padding-top:7px;border-top:1px dashed #CBD5E1;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;">' +
-                      '<div><span style="color:#64748B;">CLOCK ON:</span><br/><strong>' + esc(formatExactDateTime(s.startedAt)) + '</strong></div>' +
-                      '<div><span style="color:#64748B;">CLOCK OFF:</span><br/><strong>' + (s.isLive ? ('LIVE (' + Number(s.netHours || 0).toFixed(2) + 'h)') : esc(formatExactDateTime(s.endedAt))) + '</strong></div>' +
+                    '<div class="font-mono" style="margin-top:8px;padding-top:8px;border-top:1px dashed #CBD5E1;display:grid;grid-template-columns:1fr;gap:7px;font-size:11px;">' +
+                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK ON</label>' +
+                        '<input type="datetime-local" class="ind-input font-mono w-ts-in-start" value="' + esc(startIso) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
+                      '</div>' +
+                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK OFF' + (s.isLive ? ' (LEAVE BLANK WHILE LIVE)' : '') + '</label>' +
+                        '<input type="datetime-local" class="ind-input font-mono w-ts-in-end" value="' + esc(endIso) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
+                      '</div>' +
+                      '<div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">' +
+                        '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">NET HRS</label>' +
+                          '<input type="text" readonly class="ind-input font-mono w-ts-in-net" value="' + Number(s.netHours || 0).toFixed(2) + '" style="width:100%;padding:7px 8px;font-size:12px;background:#F1F5F9;font-weight:800;" />' +
+                        '</div>' +
+                        '<button type="button" data-action="save-job-session-ts" data-seg-id="' + rowKey + '" class="ind-btn" style="padding:8px 14px;background:#FFCD11;color:#0D1014;font-size:11px;font-weight:900;">SAVE</button>' +
+                      '</div>' +
                     '</div>' +
                   '</div>';
                 }).join('') + '</div>') +
@@ -8234,254 +8246,141 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarJobHubTsRepaired) return;
-  window.__waynmarJobHubTsRepaired = true;
+  if (window.__waynmarInlineTsNoLunch) return;
+  window.__waynmarInlineTsNoLunch = true;
 
-  function requestNativeCameraPermIfNeeded() {
-    try {
-      var cap = window.Capacitor;
-      var camPlugin = cap && cap.Plugins && cap.Plugins.Camera;
-      if (camPlugin && typeof camPlugin.requestPermissions === "function") {
-        return camPlugin.requestPermissions({ permissions: ["camera"] }).catch(function() { return null; });
-      }
-    } catch (_) {}
-    return Promise.resolve(null);
-  }
-
-  function attachStreamToVideo(stream) {
-    var videoEl = document.getElementById("live-scan-video");
-    var statusEl = document.getElementById("live-cam-status");
-    if (!videoEl) {
-      stream.getTracks().forEach(function(t) { t.stop(); });
-      return;
-    }
-    videoEl.srcObject = stream;
-    videoEl.play().catch(function() {});
-    var tracks = stream.getVideoTracks();
-    if (typeof activeVideoTrack !== "undefined") {
-      activeVideoTrack = tracks && tracks[0] ? tracks[0] : null;
-    }
-    if (statusEl) statusEl.textContent = "LIVE CAMERA ACTIVE - ALIGN CODE IN FRAME";
-  }
-
-  if (typeof window.launchRearCameraStream === "function") {
-    var origLaunchCam = window.launchRearCameraStream;
-    window.launchRearCameraStream = function() {
-      var statusEl = document.getElementById("live-cam-status");
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return origLaunchCam.apply(this, arguments);
-      }
-      requestNativeCameraPermIfNeeded().then(function() {
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
-          .then(attachStreamToVideo)
-          .catch(function() {
-            navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-              .then(attachStreamToVideo)
-              .catch(function(err2) {
-                if (statusEl) {
-                  var msg = (err2 && err2.name) || "Camera blocked";
-                  statusEl.textContent = "Camera " + msg + " - grant Camera permission or tap PHOTO CAPTURE.";
-                }
-              });
-          });
-      });
-    };
-  }
-
-  function toLocalInputVal(ts) {
+  window.waynmarToDtLocal = function(ts) {
     if (!ts) return "";
     var d = new Date(typeof ts === "number" ? ts : Date.parse(ts));
     if (isNaN(d.getTime())) return "";
-    var pad = function(n) { return n < 10 ? "0" + n : String(n); };
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
-  }
-
-  function fromLocalInputVal(val, fallbackTs) {
-    if (!val) return fallbackTs || null;
-    var p = Date.parse(val);
-    return isNaN(p) ? (fallbackTs || null) : p;
-  }
-
-  function getSortedJobSessions() {
-    if (typeof getJobSessionsAndHours === "function" && typeof openJobHubId === "string" && openJobHubId) {
-      try { return getJobSessionsAndHours(openJobHubId) || []; } catch (_) {}
-    }
-    return [];
-  }
-
-  function findUnderlyingRecord(sessionItem) {
-    var stObj = (typeof state !== "undefined" && state) ? state : null;
-    if (!stObj || !sessionItem) return null;
-    var segLogs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
-    if (sessionItem.id) {
-      var segMatch = segLogs.find(function(x) { return x && x.id === sessionItem.id; });
-      if (segMatch) return { rec: segMatch, kind: "seg" };
-    }
-    var shLogs = Array.isArray(stObj.shiftLogs) ? stObj.shiftLogs : [];
-    if (sessionItem.id) {
-      var shMatch = shLogs.find(function(x) { return x && x.id === sessionItem.id; });
-      if (shMatch) return { rec: shMatch, kind: "shift" };
-    }
-    var jobId = (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "";
-    var fallbackSeg = segLogs.find(function(x) {
-      return x && (!jobId || x.jobId === jobId) && String(x.startedAt) === String(sessionItem.startedAt);
-    });
-    if (fallbackSeg) return { rec: fallbackSeg, kind: "seg" };
-    return null;
-  }
-
-  window.openJobTimestampEditorByIndex = function(cardIdx) {
-    try {
-      var list = getSortedJobSessions();
-      var sItem = list[cardIdx];
-      if (!sItem) return;
-      var found = findUnderlyingRecord(sItem);
-      var target = found ? found.rec : sItem;
-      var kind = found ? found.kind : "item";
-
-      var old = document.getElementById("waynmar-job-seg-editor");
-      if (old) old.remove();
-
-      var rawStart = kind === "shift" ? (target.clockInAt || sItem.startedAt) : (target.startedAt || sItem.startedAt);
-      var rawEnd = kind === "shift" ? (target.clockOutAt || sItem.endedAt) : (target.endedAt || sItem.endedAt);
-      var startVal = toLocalInputVal(rawStart);
-      var endVal = sItem.isLive ? "" : toLocalInputVal(rawEnd);
-      var lunchVal = Number((target.breakMinutes != null ? target.breakMinutes : sItem.breakMinutes) || 0);
-
-      var wrap = document.createElement("div");
-      wrap.id = "waynmar-job-seg-editor";
-      wrap.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.82);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
-      wrap.innerHTML =
-        '<div style="background:#FFFFFF;color:#0D1014;border:2px solid #0D1014;max-width:420px;width:100%;padding:14px;font-family:sans-serif;">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
-            '<strong style="font-size:13px;">EDIT JOB CLOCKING TIMESTAMPS</strong>' +
-            '<button type="button" id="w-seg-x" style="background:#0D1014;color:#FFFFFF;border:none;padding:5px 10px;font-weight:900;cursor:pointer;">X</button>' +
-          '</div>' +
-          '<div style="margin-bottom:8px;">' +
-            '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">CLOCK ON (START)</label>' +
-            '<input id="w-seg-start" type="datetime-local" value="' + startVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
-          '</div>' +
-          '<div style="margin-bottom:8px;">' +
-            '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">CLOCK OFF (FINISH)</label>' +
-            '<input id="w-seg-end" type="datetime-local" value="' + endVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
-          '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">' +
-            '<div>' +
-              '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">LUNCH (MINS)</label>' +
-              '<input id="w-seg-lunch" type="number" min="0" value="' + lunchVal + '" style="width:100%;padding:8px;border:1.5px solid #0D1014;" />' +
-            '</div>' +
-            '<div>' +
-              '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">NET HRS</label>' +
-              '<input id="w-seg-net" type="number" step="0.01" min="0" readonly style="width:100%;padding:8px;border:1.5px solid #0D1014;background:#F1F5F9;font-weight:800;" />' +
-            '</div>' +
-          '</div>' +
-          '<div style="display:flex;gap:8px;">' +
-            '<button type="button" id="w-seg-save" style="flex:1;background:#FFCD11;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:900;cursor:pointer;">SAVE TIMESTAMPS</button>' +
-            '<button type="button" id="w-seg-cancel" style="background:#E2E8F0;color:#0D1014;border:1.5px solid #0D1014;padding:9px;font-weight:800;cursor:pointer;">CANCEL</button>' +
-          '</div>' +
-        '</div>';
-
-      document.body.appendChild(wrap);
-
-      var sInp = document.getElementById("w-seg-start");
-      var eInp = document.getElementById("w-seg-end");
-      var lInp = document.getElementById("w-seg-lunch");
-      var nInp = document.getElementById("w-seg-net");
-
-      function calcHrs() {
-        var sMs = Date.parse(sInp.value);
-        var eMs = eInp.value ? Date.parse(eInp.value) : Date.now();
-        var bMin = Math.max(0, parseFloat(lInp.value) || 0);
-        if (!isNaN(sMs) && !isNaN(eMs) && eMs >= sMs) {
-          nInp.value = (Math.max(0, (eMs - sMs) / 60000 - bMin) / 60).toFixed(2);
-        } else {
-          nInp.value = "0.00";
-        }
-      }
-      calcHrs();
-      sInp.addEventListener("change", calcHrs);
-      eInp.addEventListener("change", calcHrs);
-      lInp.addEventListener("input", calcHrs);
-
-      function dismiss() { if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap); }
-      document.getElementById("w-seg-x").addEventListener("click", function(ev) { ev.preventDefault(); ev.stopPropagation(); dismiss(); }, true);
-      document.getElementById("w-seg-cancel").addEventListener("click", function(ev) { ev.preventDefault(); ev.stopPropagation(); dismiss(); }, true);
-      document.getElementById("w-seg-save").addEventListener("click", function(ev) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        var nextStart = fromLocalInputVal(sInp.value, rawStart);
-        var nextBreak = Math.max(0, parseFloat(lInp.value) || 0);
-        var nextEnd = eInp.value ? fromLocalInputVal(eInp.value, rawEnd) : rawEnd;
-        var computedNet = (nextStart && nextEnd && nextEnd >= nextStart)
-          ? Number((Math.max(0, (nextEnd - nextStart) / 60000 - nextBreak) / 60).toFixed(2))
-          : Number(target.netHours || sItem.netHours || 0);
-
-        target.breakMinutes = nextBreak;
-        target.netHours = computedNet;
-        if (kind === "shift") {
-          target.clockInAt = nextStart;
-          if (eInp.value) target.clockOutAt = nextEnd;
-        } else {
-          target.startedAt = nextStart;
-          if (eInp.value) target.endedAt = nextEnd;
-        }
-
-        if (typeof saveState === "function") saveState();
-        else if (typeof saveAppState === "function") saveAppState();
-        dismiss();
-        if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
-          setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 50);
-        } else if (typeof renderCurrentTab === "function") {
-          renderCurrentTab();
-        }
-      }, true);
-    } catch (_) {}
+    var p = function(n) { return n < 10 ? "0" + n : String(n); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
   };
 
-  function attachEditButtons() {
-    try {
-      var divs = document.querySelectorAll("div");
-      for (var i = 0; i < divs.length; i++) {
-        var d = divs[i];
-        if ((d.textContent || "").trim() === "EXACT CLOCK-ON / CLOCK-OFF TIMESTAMPS" && d.nextElementSibling) {
-          var cards = d.nextElementSibling.children;
-          for (var c = 0; c < cards.length; c++) {
-            var card = cards[c];
-            if (card.querySelector(".w-seg-edit-btn")) continue;
-            var btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "w-seg-edit-btn";
-            btn.textContent = "EDIT TIMES";
-            btn.setAttribute("data-seg-idx", String(c));
-            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:50;pointer-events:auto;";
-            card.appendChild(btn);
-          }
-        }
-      }
-    } catch (_) {}
+  function parseDtLocal(val, fallback) {
+    if (!val) return fallback || null;
+    var ms = Date.parse(val);
+    return isNaN(ms) ? (fallback || null) : ms;
   }
 
-  function handleCapturedTap(ev) {
-    var t = ev && ev.target;
-    var editBtn = (t && typeof t.closest === "function") ? t.closest(".w-seg-edit-btn") : null;
-    if (editBtn) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      ev.stopImmediatePropagation();
-      var idx = parseInt(editBtn.getAttribute("data-seg-idx") || "0", 10) || 0;
-      window.openJobTimestampEditorByIndex(idx);
+  function recalcCard(card) {
+    if (!card) return;
+    var sIn = card.querySelector(".w-ts-in-start");
+    var eIn = card.querySelector(".w-ts-in-end");
+    var nIn = card.querySelector(".w-ts-in-net");
+    var badge = card.querySelector(".w-ts-net-badge");
+    if (!sIn || !nIn) return;
+    var sMs = Date.parse(sIn.value);
+    var eMs = (eIn && eIn.value) ? Date.parse(eIn.value) : Date.now();
+    var hrs = (!isNaN(sMs) && !isNaN(eMs) && eMs >= sMs)
+      ? (((eMs - sMs) / 3600000)).toFixed(2)
+      : "0.00";
+    nIn.value = hrs;
+    if (badge) badge.textContent = hrs + " NET HRS";
+  }
+
+  function saveCardTimestamps(card) {
+    if (!card || typeof state === "undefined" || !state) return;
+    var segId = card.getAttribute("data-seg-id") || "";
+    var origStart = card.getAttribute("data-seg-started") || "";
+    var sIn = card.querySelector(".w-ts-in-start");
+    var eIn = card.querySelector(".w-ts-in-end");
+
+    var rec = null;
+    var kind = "seg";
+    if (Array.isArray(state.jobSessionLogs)) {
+      rec = state.jobSessionLogs.find(function(x) { return x && String(x.id) === segId; }) ||
+            state.jobSessionLogs.find(function(x) { return x && (!openJobHubId || x.jobId === openJobHubId) && String(x.startedAt) === origStart; });
+    }
+    if (!rec && Array.isArray(state.shiftLogs)) {
+      rec = state.shiftLogs.find(function(x) { return x && String(x.id) === segId; });
+      if (rec) kind = "shift";
+    }
+    if (!rec) {
+      if (typeof toast === "function") toast("Could not locate session record", "err");
       return;
     }
-    setTimeout(attachEditButtons, 80);
+
+    var prevStart = kind === "shift" ? rec.clockInAt : rec.startedAt;
+    var prevEnd = kind === "shift" ? rec.clockOutAt : rec.endedAt;
+    var nextStart = parseDtLocal(sIn && sIn.value, prevStart);
+    var nextEnd = (eIn && eIn.value) ? parseDtLocal(eIn.value, prevEnd) : prevEnd;
+
+    if (kind === "shift") {
+      rec.clockInAt = nextStart;
+      if (eIn && eIn.value) rec.clockOutAt = nextEnd;
+    } else {
+      rec.startedAt = nextStart;
+      if (eIn && eIn.value) rec.endedAt = nextEnd;
+    }
+
+    if (nextStart && nextEnd && nextEnd >= nextStart) {
+      rec.netHours = Number(((nextEnd - nextStart) / 3600000).toFixed(2));
+    }
+
+    if (typeof saveState === "function") saveState();
+    else if (typeof saveAppState === "function") saveAppState();
+    if (typeof toast === "function") toast("Timestamps updated");
+    if (typeof renderCurrentTab === "function") renderCurrentTab();
+    if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
+      openJobHubModal(openJobHubId, "sessions");
+    }
   }
 
-  window.addEventListener("click", handleCapturedTap, true);
-  document.addEventListener("click", handleCapturedTap, true);
+  document.addEventListener("input", function(ev) {
+    var t = ev && ev.target;
+    if (t && t.closest && (t.classList.contains("w-ts-in-start") || t.classList.contains("w-ts-in-end"))) {
+      recalcCard(t.closest(".w-ts-inline-card"));
+    }
+  }, true);
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { setTimeout(attachEditButtons, 150); }, { once: true });
-  } else {
-    setTimeout(attachEditButtons, 150);
+  document.addEventListener("change", function(ev) {
+    var t = ev && ev.target;
+    if (t && t.closest && (t.classList.contains("w-ts-in-start") || t.classList.contains("w-ts-in-end"))) {
+      recalcCard(t.closest(".w-ts-inline-card"));
+    }
+  }, true);
+
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var saveBtn = (t && t.closest) ? t.closest('[data-action="save-job-session-ts"]') : null;
+    if (saveBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      saveCardTimestamps(saveBtn.closest(".w-ts-inline-card"));
+    }
+  }, true);
+
+  // Camera runtime permission + constraint fallback
+  if (typeof window.launchRearCameraStream === "function") {
+    var origCam = window.launchRearCameraStream;
+    window.launchRearCameraStream = function() {
+      var statusEl = document.getElementById("live-cam-status");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return origCam.apply(this, arguments);
+      var req = Promise.resolve(null);
+      try {
+        var cap = window.Capacitor;
+        if (cap && cap.Plugins && cap.Plugins.Camera && typeof cap.Plugins.Camera.requestPermissions === "function") {
+          req = cap.Plugins.Camera.requestPermissions({ permissions: ["camera"] }).catch(function() { return null; });
+        }
+      } catch (_) {}
+      req.then(function() {
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+          .catch(function() { return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); })
+          .then(function(stream) {
+            var v = document.getElementById("live-scan-video");
+            if (!v) { stream.getTracks().forEach(function(tr) { tr.stop(); }); return; }
+            v.srcObject = stream;
+            v.play().catch(function() {});
+            var tracks = stream.getVideoTracks();
+            if (typeof activeVideoTrack !== "undefined") activeVideoTrack = tracks && tracks[0] ? tracks[0] : null;
+            if (statusEl) statusEl.textContent = "LIVE CAMERA ACTIVE - ALIGN CODE IN FRAME";
+          })
+          .catch(function(err) {
+            if (statusEl) statusEl.textContent = "Camera " + ((err && err.name) || "blocked") + " - check Android Camera permission or tap PHOTO CAPTURE.";
+          });
+      });
+    };
   }
 })();
 </script>
