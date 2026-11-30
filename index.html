@@ -7767,11 +7767,12 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_SAFE_LOGIN_DL_START -->
-<script id="waynmar-safe-login-dl-js">
+
+<!-- WAYNMAR_REPLACE_SYNC_QR_START -->
+<script id="waynmar-replace-sync-qr-js">
 (function() {
-  if (window.__waynmarSafeLoginDl) return;
-  window.__waynmarSafeLoginDl = true;
+  if (window.__waynmarReplaceSyncQrActive) return;
+  window.__waynmarReplaceSyncQrActive = true;
   var CFG = {"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
   var apkUrl = CFG.defaultApkUrl;
 
@@ -7783,8 +7784,8 @@ setTimeout(function(){
     } catch (_) { return false; }
   }
 
-  function triggerDownload(ev) {
-    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  function triggerApkDownload(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
     var a = document.createElement("a");
     a.href = apkUrl;
     a.setAttribute("download", "waynmar-ops.apk");
@@ -7792,30 +7793,27 @@ setTimeout(function(){
     document.body.appendChild(a);
     a.click();
     setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 300);
+    return false;
   }
 
-  function refreshLoginDownloadState() {
+  function swapSyncQrButton() {
     try {
-      var existing = document.getElementById("waynmar-safe-login-dl-box");
-      if (!isBrowserWeb() || !document.body) {
-        if (existing) existing.remove();
-        return;
+      if (!isBrowserWeb() || !document.body) return;
+      var btns = document.querySelectorAll("button, a");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!b) continue;
+        var txt = (b.textContent || "").trim();
+        if (/^SYNC\s*QR$/i.test(txt) || b.getAttribute("data-waynmar-replaced-qr") === "1") {
+          b.setAttribute("data-waynmar-replaced-qr", "1");
+          b.textContent = "DOWNLOAD LATEST STABLE";
+          b.style.background = "#FFCD11";
+          b.style.color = "#0D1014";
+          b.style.border = "2px solid #0D1014";
+          b.style.fontWeight = "900";
+          b.onclick = triggerApkDownload;
+        }
       }
-      var bodyTxt = document.body.innerText || "";
-      var onPinScreen = bodyTxt.indexOf("CREW PIN TERMINAL") !== -1 && bodyTxt.indexOf("SYNC QR") !== -1;
-      if (!onPinScreen) {
-        if (existing) existing.remove();
-        return;
-      }
-      if (!existing) {
-        existing = document.createElement("div");
-        existing.id = "waynmar-safe-login-dl-box";
-        existing.style.cssText = "max-width:420px;margin:10px auto 16px;padding:0 12px;box-sizing:border-box;";
-        existing.innerHTML = '<button type="button" id="waynmar-safe-login-dl-btn" style="width:100%;background:#FFCD11;color:#0D1014;border:2px solid #0D1014;border-radius:2px;padding:10px 14px;font-size:11px;font-weight:900;cursor:pointer;">DOWNLOAD LATEST STABLE</button>';
-        document.body.appendChild(existing);
-      }
-      var btn = document.getElementById("waynmar-safe-login-dl-btn");
-      if (btn) btn.onclick = triggerDownload;
     } catch (_) {}
   }
 
@@ -7825,14 +7823,14 @@ setTimeout(function(){
     .catch(function() {});
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { setTimeout(refreshLoginDownloadState, 400); }, { once: true });
+    document.addEventListener("DOMContentLoaded", function() { setTimeout(swapSyncQrButton, 300); }, { once: true });
   } else {
-    setTimeout(refreshLoginDownloadState, 400);
+    setTimeout(swapSyncQrButton, 300);
   }
-  document.addEventListener("click", function() { setTimeout(refreshLoginDownloadState, 250); }, true);
-  setInterval(refreshLoginDownloadState, 1500);
+  document.addEventListener("click", function() { setTimeout(swapSyncQrButton, 200); }, true);
+  setInterval(swapSyncQrButton, 1500);
 })();
 </script>
-<!-- WAYNMAR_SAFE_LOGIN_DL_END -->
+<!-- WAYNMAR_REPLACE_SYNC_QR_END -->
 </body>
 </html>
