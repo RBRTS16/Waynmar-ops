@@ -7781,11 +7781,11 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_BETA_108_RUNTIME_START -->
-<script id="waynmar-beta-108-runtime-js">
+<!-- WAYNMAR_CHANNEL_BETA_108_START -->
+<script id="waynmar-channel-beta-108-js">
 (function() {
-  if (window.__waynmarBeta108CleanOnly) return;
-  window.__waynmarBeta108CleanOnly = true;
+  if (window.__waynmarChannelBeta108) return;
+  window.__waynmarChannelBeta108 = true;
   var VER_TEXT = "v1.08 beta (Build 10)";
   function isNativeApk() {
     try {
@@ -7800,22 +7800,23 @@ setTimeout(function(){
       return /OPS_DEV|LEAD OPS/i.test(JSON.stringify(localStorage || {}));
     } catch (_) { return false; }
   }
-  function revertToStable() {
+  function revertStable() {
     try {
+      localStorage.setItem("waynmar_active_channel", "stable");
       localStorage.removeItem("waynmar_dev_beta_html_v1");
       localStorage.removeItem("waynmar_dev_beta_code_v1");
-      localStorage.setItem("waynmar_ota_code_v1", "9");
-      localStorage.setItem("waynmar_ota_ver_v1", "1.07 stable");
     } catch (_) {}
     window.location.reload();
   }
-  function syncSingleBetaBanner() {
+  function applyBetaBar() {
     try {
       if (!document.body) return;
       window.WAYNMAR_APP_VERSION = "1.08 beta";
       window.WAYNMAR_BUILD_CODE = 10;
-      var stale = document.getElementById("waynmar-dev-beta-updater");
-      if (stale) stale.remove();
+      ["waynmar-dev-beta-updater", "waynmar-dev-beta-panel-108", "waynmar-beta-108-single-card"].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.remove();
+      });
       if (isNativeApk()) {
         var btns = document.querySelectorAll("button, a");
         for (var i = 0; i < btns.length; i++) {
@@ -7825,37 +7826,33 @@ setTimeout(function(){
           }
         }
       }
-      var verTargets = document.querySelectorAll("[data-waynmar-version], .app-version, .version-label, #app-version");
-      for (var j = 0; j < verTargets.length; j++) {
-        if (verTargets[j].textContent !== VER_TEXT) verTargets[j].textContent = VER_TEXT;
-      }
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var bar = document.getElementById("waynmar-beta-108-active-bar");
+      var bar = document.getElementById("waynmar-beta-108-only-bar");
       if (inOps && isDevSession()) {
         if (!bar) {
           bar = document.createElement("div");
-          bar.id = "waynmar-beta-108-active-bar";
+          bar.id = "waynmar-beta-108-only-bar";
           bar.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #F59E0B;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
           bar.innerHTML =
             '<div>' +
             '<div style="font-size:11px;font-weight:900;color:#22C55E;">ACTIVE: ' + VER_TEXT + '</div>' +
-            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Dev beta channel active</div>' +
+            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Beta channel active for Dev account</div>' +
             '</div>' +
             '<button type="button" id="waynmar-revert-stable-btn" style="background:#334155;color:#F8FAFC;border:1px solid #64748B;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">REVERT 1.07 STABLE</button>';
           tab.insertBefore(bar, tab.firstChild);
           var rev = document.getElementById("waynmar-revert-stable-btn");
-          if (rev) rev.onclick = revertToStable;
+          if (rev) rev.onclick = revertStable;
         }
       } else if (bar) {
         bar.remove();
       }
     } catch (_) {}
   }
-  setTimeout(syncSingleBetaBanner, 300);
-  document.addEventListener("click", function() { setTimeout(syncSingleBetaBanner, 220); }, true);
+  setTimeout(applyBetaBar, 250);
+  document.addEventListener("click", function() { setTimeout(applyBetaBar, 180); }, true);
 })();
 </script>
-<!-- WAYNMAR_BETA_108_RUNTIME_END -->
+<!-- WAYNMAR_CHANNEL_BETA_108_END -->
 </body>
 </html>
