@@ -8234,8 +8234,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarCamAndJobTsV4) return;
-  window.__waynmarCamAndJobTsV4 = true;
+  if (window.__waynmarJobHubTsRepaired) return;
+  window.__waynmarJobHubTsRepaired = true;
 
   function requestNativeCameraPermIfNeeded() {
     try {
@@ -8302,37 +8302,51 @@ setTimeout(function(){
     return isNaN(p) ? (fallbackTs || null) : p;
   }
 
-  function findMatchingSegment(card, cardIdx) {
-    var stObj = (typeof state !== "undefined" && state) ? state : null;
-    if (!stObj) return null;
-    var jobId = (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "";
-    var logs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
-    var jobSegs = jobId ? logs.filter(function(s) { return s && s.jobId === jobId; }) : logs.slice();
-    var cardText = (card && card.textContent) || "";
-
-    for (var i = 0; i < jobSegs.length; i++) {
-      var seg = jobSegs[i];
-      if (!seg || !seg.startedAt) continue;
-      var fmt = typeof formatExactDateTime === "function" ? formatExactDateTime(seg.startedAt) : "";
-      if (fmt && cardText.indexOf(fmt) !== -1 && (!seg.userName || cardText.indexOf(seg.userName) !== -1)) {
-        return seg;
-      }
+  function getSortedJobSessions() {
+    if (typeof getJobSessionsAndHours === "function" && typeof openJobHubId === "string" && openJobHubId) {
+      try { return getJobSessionsAndHours(openJobHubId) || []; } catch (_) {}
     }
-    if (jobSegs[cardIdx]) return jobSegs[cardIdx];
-    return logs[cardIdx] || null;
+    return [];
   }
 
-  window.openJobSegmentEditor = function(card, cardIdx) {
+  function findUnderlyingRecord(sessionItem) {
+    var stObj = (typeof state !== "undefined" && state) ? state : null;
+    if (!stObj || !sessionItem) return null;
+    var segLogs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
+    if (sessionItem.id) {
+      var segMatch = segLogs.find(function(x) { return x && x.id === sessionItem.id; });
+      if (segMatch) return { rec: segMatch, kind: "seg" };
+    }
+    var shLogs = Array.isArray(stObj.shiftLogs) ? stObj.shiftLogs : [];
+    if (sessionItem.id) {
+      var shMatch = shLogs.find(function(x) { return x && x.id === sessionItem.id; });
+      if (shMatch) return { rec: shMatch, kind: "shift" };
+    }
+    var jobId = (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "";
+    var fallbackSeg = segLogs.find(function(x) {
+      return x && (!jobId || x.jobId === jobId) && String(x.startedAt) === String(sessionItem.startedAt);
+    });
+    if (fallbackSeg) return { rec: fallbackSeg, kind: "seg" };
+    return null;
+  }
+
+  window.openJobTimestampEditorByIndex = function(cardIdx) {
     try {
-      var seg = findMatchingSegment(card, cardIdx);
-      if (!seg) return;
+      var list = getSortedJobSessions();
+      var sItem = list[cardIdx];
+      if (!sItem) return;
+      var found = findUnderlyingRecord(sItem);
+      var target = found ? found.rec : sItem;
+      var kind = found ? found.kind : "item";
 
       var old = document.getElementById("waynmar-job-seg-editor");
       if (old) old.remove();
 
-      var startVal = toLocalInputVal(seg.startedAt);
-      var endVal = seg.endedAt ? toLocalInputVal(seg.endedAt) : "";
-      var lunchVal = Number(seg.breakMinutes || 0);
+      var rawStart = kind === "shift" ? (target.clockInAt || sItem.startedAt) : (target.startedAt || sItem.startedAt);
+      var rawEnd = kind === "shift" ? (target.clockOutAt || sItem.endedAt) : (target.endedAt || sItem.endedAt);
+      var startVal = toLocalInputVal(rawStart);
+      var endVal = sItem.isLive ? "" : toLocalInputVal(rawEnd);
+      var lunchVal = Number((target.breakMinutes != null ? target.breakMinutes : sItem.breakMinutes) || 0);
 
       var wrap = document.createElement("div");
       wrap.id = "waynmar-job-seg-editor";
@@ -8395,26 +8409,28 @@ setTimeout(function(){
       document.getElementById("w-seg-save").addEventListener("click", function(ev) {
         ev.preventDefault();
         ev.stopPropagation();
-        var nextStart = fromLocalInputVal(sInp.value, seg.startedAt);
+        var nextStart = fromLocalInputVal(sInp.value, rawStart);
         var nextBreak = Math.max(0, parseFloat(lInp.value) || 0);
-        seg.startedAt = nextStart;
-        seg.breakMinutes = nextBreak;
-        if (eInp.value) {
-          var nextEnd = fromLocalInputVal(eInp.value, seg.endedAt);
-          seg.endedAt = nextEnd;
-          if (nextStart && nextEnd && nextEnd >= nextStart) {
-            seg.netHours = Number((Math.max(0, (nextEnd - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
-          }
-        } else if (seg.endedAt) {
-          var eMs2 = typeof seg.endedAt === "number" ? seg.endedAt : Date.parse(seg.endedAt);
-          if (nextStart && !isNaN(eMs2) && eMs2 >= nextStart) {
-            seg.netHours = Number((Math.max(0, (eMs2 - nextStart) / 60000 - nextBreak) / 60).toFixed(2));
-          }
+        var nextEnd = eInp.value ? fromLocalInputVal(eInp.value, rawEnd) : rawEnd;
+        var computedNet = (nextStart && nextEnd && nextEnd >= nextStart)
+          ? Number((Math.max(0, (nextEnd - nextStart) / 60000 - nextBreak) / 60).toFixed(2))
+          : Number(target.netHours || sItem.netHours || 0);
+
+        target.breakMinutes = nextBreak;
+        target.netHours = computedNet;
+        if (kind === "shift") {
+          target.clockInAt = nextStart;
+          if (eInp.value) target.clockOutAt = nextEnd;
+        } else {
+          target.startedAt = nextStart;
+          if (eInp.value) target.endedAt = nextEnd;
         }
-        if (typeof saveAppState === "function") saveAppState();
+
+        if (typeof saveState === "function") saveState();
+        else if (typeof saveAppState === "function") saveAppState();
         dismiss();
-        if (typeof openJobHub === "function" && typeof openJobHubId === "string" && openJobHubId) {
-          setTimeout(function() { openJobHub(openJobHubId, "sessions"); }, 40);
+        if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
+          setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 50);
         } else if (typeof renderCurrentTab === "function") {
           renderCurrentTab();
         }
@@ -8437,7 +8453,7 @@ setTimeout(function(){
             btn.className = "w-seg-edit-btn";
             btn.textContent = "EDIT TIMES";
             btn.setAttribute("data-seg-idx", String(c));
-            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:30;";
+            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:50;pointer-events:auto;";
             card.appendChild(btn);
           }
         }
@@ -8445,25 +8461,27 @@ setTimeout(function(){
     } catch (_) {}
   }
 
-  document.addEventListener("click", function(ev) {
+  function handleCapturedTap(ev) {
     var t = ev && ev.target;
     var editBtn = (t && typeof t.closest === "function") ? t.closest(".w-seg-edit-btn") : null;
     if (editBtn) {
       ev.preventDefault();
       ev.stopPropagation();
       ev.stopImmediatePropagation();
-      var card = editBtn.closest(".ind-subcard") || editBtn.parentElement;
       var idx = parseInt(editBtn.getAttribute("data-seg-idx") || "0", 10) || 0;
-      window.openJobSegmentEditor(card, idx);
+      window.openJobTimestampEditorByIndex(idx);
       return;
     }
-    setTimeout(attachEditButtons, 90);
-  }, true);
+    setTimeout(attachEditButtons, 80);
+  }
+
+  window.addEventListener("click", handleCapturedTap, true);
+  document.addEventListener("click", handleCapturedTap, true);
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { setTimeout(attachEditButtons, 160); }, { once: true });
+    document.addEventListener("DOMContentLoaded", function() { setTimeout(attachEditButtons, 150); }, { once: true });
   } else {
-    setTimeout(attachEditButtons, 160);
+    setTimeout(attachEditButtons, 150);
   }
 })();
 </script>
