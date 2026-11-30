@@ -6349,7 +6349,7 @@ setTimeout(function(){
       var bodyEl = document.getElementById("modal-body");
       var host = bodyEl || (document.querySelector("[data-action=\"vl-simulate-ping\"]") ? document.querySelector("[data-action=\"vl-simulate-ping\"]").parentElement : null);
       var mTitle = document.getElementById("modal-title");
-        var isVlHubModal = !!(mTitle && /^\s*visionlink\s+hub\b/i.test(mTitle.textContent || ""));
+        var mTitleTxt = (mTitle && mTitle.textContent) || ""; var isVlHubModal = /visionlink.*hub/i.test(mTitleTxt) && !/vehicle\s+hub/i.test(mTitleTxt);
         if (!isVlHubModal) { var staleBox = document.getElementById("vl-hub-live-box"); if (staleBox) staleBox.remove(); }
         if (host && host.isConnected && isVlHubModal) {
         var box = document.createElement("div");
