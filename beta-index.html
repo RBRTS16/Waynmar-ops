@@ -3350,9 +3350,9 @@
                   '<option value="Full Time"' + (empType === 'Full Time' ? ' selected' : '') + '>Full Time</option>' +
                 '</select></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">BASE RATE ($/HR)</label>' +
-                '<input id="emp-ed-rate" type="number" step="0.25" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-rate" type="number" step="0.01" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">OT RATE ($/HR)</label>' +
-                '<input id="emp-ed-otrate" type="number" step="0.25" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-otrate" type="number" step="0.01" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
               '</div>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">AUTO OT APPLIES AFTER</label>' +
@@ -3421,7 +3421,7 @@
               '<div><label style="display:block;font-size:11px;font-weight:700;">LUNCH (MINS)</label>' +
               '<input id="dt-sh-lunch" type="number" min="0" value="' + eff.breakMinutes + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
               '<div><label style="display:block;font-size:11px;font-weight:700;">NET HOURS</label>' +
-              '<input id="dt-sh-hrs" type="number" step="0.25" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+              '<input id="dt-sh-hrs" type="number" step="0.01" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
             '</div>' +
             '<div><label style="display:block;font-size:11px;font-weight:700;">REASON FOR EDIT (OPTIONAL — E.G. FORGOT TO LOG OFF)</label>' +
             '<input id="dt-sh-reason" type="text" value="' + esc(pe && pe.reasonNote ? pe.reasonNote : '') + '" placeholder="Optional note explaining why edit is needed..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>' +
@@ -4491,7 +4491,7 @@
                 '<div><span style="font-size:10px;color:#64748B;">START</span><input id="ed-st-' + d + '" type="time" value="' + esc(first.startTime || '07:00') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">FINISH</span><input id="ed-en-' + d + '" type="time" value="' + esc(first.endTime || '15:30') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">LUNCH (M)</span><input id="ed-br-' + d + '" type="number" min="0" value="' + Number(first.breakMinutes || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
-                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.25" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
+                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.01" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
               '</div>' +
             '</div>';
           }
@@ -5528,23 +5528,16 @@ window.importVisionLinkCsvText=function(txt){
 <!-- WAYNMAR_CLEAN_RELEASE_START -->
 <script id="waynmar-clean-release-js">
 (function() {
-  if (window.__waynmarCleanReleaseInit) return;
-  window.__waynmarCleanReleaseInit = true;
-  var REL = {"versionCode":11,"versionName":"1.09 beta","channel":"beta","latestUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","stableWebUrl":"https://RBRTS16.github.io/Waynmar-ops/index.html","betaWebUrl":"https://RBRTS16.github.io/Waynmar-ops/beta-index.html","apkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
-  var IS_BETA = true;
-  var renderScheduled = false;
+  if (window.__waynmarApkBeta109) return;
+  window.__waynmarApkBeta109 = true;
+  var REL = {"versionCode":11,"versionName":"1.09 beta","channel":"beta","latestUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","stableHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","apkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var scheduled = false;
+  var calcTimer = null;
 
-  function isNativeCapacitor() {
+  function isNativeApk() {
     try {
       var c = window.Capacitor;
       return !!(c && typeof c.isNativePlatform === "function" && c.isNativePlatform());
-    } catch (_) { return false; }
-  }
-
-  function isWebBrowser() {
-    try {
-      if (isNativeCapacitor()) return false;
-      return /^https?:/i.test(window.location.protocol || "");
     } catch (_) { return false; }
   }
 
@@ -5556,111 +5549,274 @@ window.importVisionLinkCsvText=function(txt){
     } catch (_) { return false; }
   }
 
-  function navigateClean(targetUrl) {
+  function returnToStable108(statusEl) {
+    if (statusEl) statusEl.textContent = "Restoring 1.08 stable...";
     try {
-      var sep = targetUrl.indexOf("?") === -1 ? "?t=" : "&t=";
-      window.location.replace(targetUrl + sep + Date.now());
-    } catch (_) {
-      window.location.href = targetUrl;
+      localStorage.removeItem("waynmar_apk_ota_html_v1");
+      localStorage.removeItem("waynmar_apk_ota_ver_v1");
+    } catch (_) {}
+    fetch(REL.stableHtmlUrl + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function(stableHtml) {
+        if (!stableHtml || stableHtml.length < 500) { window.location.reload(); return; }
+        document.open();
+        document.write(stableHtml);
+        document.close();
+      })
+      .catch(function() { window.location.reload(); });
+  }
+
+  function parseTimeToMins(raw) {
+    if (!raw) return null;
+    var s = String(raw).trim();
+    var m12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/i);
+    if (m12) {
+      var hr = parseInt(m12[1], 10), mn = parseInt(m12[2], 10);
+      var ap = m12[3].toLowerCase();
+      if (ap === "pm" && hr < 12) hr += 12;
+      if (ap === "am" && hr === 12) hr = 0;
+      if (hr >= 0 && hr <= 24 && mn >= 0 && mn < 60) return hr * 60 + mn;
     }
+    var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (m24) {
+      var h24 = parseInt(m24[1], 10), m24m = parseInt(m24[2], 10);
+      if (h24 >= 0 && h24 <= 24 && m24m >= 0 && m24m < 60) return h24 * 60 + m24m;
+    }
+    return null;
   }
 
-  function downloadApkFile(ev) {
-    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-    var a = document.createElement("a");
-    a.href = REL.apkUrl;
-    a.setAttribute("download", "waynmar-ops.apk");
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 250);
+  function formatMinsTo12h(totalMins) {
+    var m = ((totalMins % 1440) + 1440) % 1440;
+    var h24 = Math.floor(m / 60);
+    var min = m % 60;
+    var ap = h24 >= 12 ? "pm" : "am";
+    var h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    var mmStr = min < 10 ? "0" + min : String(min);
+    return h12 + ":" + mmStr + " " + ap;
   }
 
-  function syncButtonsAndBar() {
-    renderScheduled = false;
+  function buildTimeOptions(selectEl, templateSelect, selectedVal) {
+    if (!selectEl) return;
+    var vals = [];
+    if (templateSelect && templateSelect.options && templateSelect.options.length > 0) {
+      for (var i = 0; i < templateSelect.options.length; i++) vals.push(templateSelect.options[i].value);
+    }
+    if (vals.length === 0) {
+      for (var min = 0; min < 1440; min++) vals.push(formatMinsTo12h(min));
+    }
+    if (selectEl.options.length !== vals.length) {
+      selectEl.innerHTML = "";
+      for (var j = 0; j < vals.length; j++) {
+        var o = document.createElement("option");
+        o.value = vals[j];
+        o.textContent = vals[j];
+        selectEl.appendChild(o);
+      }
+    }
+    if (selectedVal) selectEl.value = selectedVal;
+  }
+
+  function setInputValueClean(inp, nextVal) {
+    if (!inp) return;
+    inp.setAttribute("step", "0.01");
+    inp.setAttribute("min", "0");
+    if (String(inp.value) === String(nextVal)) return;
+    var desc = window.HTMLInputElement && Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+    if (desc && typeof desc.set === "function") desc.set.call(inp, String(nextVal));
+    else inp.value = String(nextVal);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function findShiftModal() {
+    var all = document.querySelectorAll("div, section, form, dialog");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.offsetParent === null) continue;
+      var txt = el.textContent || "";
+      if (/SHIFT\s*EDIT/i.test(txt) && /START\s*TIME/i.test(txt) && /FINISH\s*TIME/i.test(txt) && /NET\s*HOURS/i.test(txt)) {
+        if (el.querySelectorAll("select").length >= 2 && el.querySelectorAll("input").length >= 2) return el;
+      }
+    }
+    return null;
+  }
+
+  function syncShiftEditCalc() {
     try {
-      if (!document.body) return;
-      var nativeApp = isNativeCapacitor();
-      var webApp = isWebBrowser();
+      var modal = findShiftModal();
+      if (!modal) return;
+      var selects = modal.querySelectorAll("select");
+      var startSel = selects[0] || null;
+      var finishSel = selects[1] || null;
+      if (!startSel || !finishSel) return;
+      var inputs = Array.prototype.slice.call(modal.querySelectorAll("input")).filter(function(x) {
+        return !x.id || x.id.indexOf("waynmar-beta-lunch-") !== 0;
+      });
+      var lunchInp = inputs[0] || null;
+      var netInp = inputs[1] || null;
+      if (!lunchInp || !netInp) return;
 
-      var buttons = document.querySelectorAll("button, a");
-      for (var i = 0; i < buttons.length; i++) {
-        var b = buttons[i];
-        if (!b || (b.id && b.id.indexOf("waynmar-rel-") === 0)) continue;
-        var label = (b.textContent || "").replace(/\s+/g, " ").trim();
-        if (nativeApp && (/^SYNC\s*QR$/i.test(label) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(label))) {
-          b.style.setProperty("display", "none", "important");
-        } else if (webApp && (/^SYNC\s*QR$/i.test(label) || b.getAttribute("data-wqr") === "1")) {
-          b.setAttribute("data-wqr", "1");
-          b.textContent = "DOWNLOAD LATEST STABLE";
-          b.style.setProperty("background", "#FFCD11", "important");
-          b.style.setProperty("color", "#0D1014", "important");
-          b.style.setProperty("border", "2px solid #0D1014", "important");
-          b.style.setProperty("font-weight", "900", "important");
-          b.onclick = downloadApkFile;
-        }
+      lunchInp.setAttribute("type", "hidden");
+      lunchInp.style.display = "none";
+      if (lunchInp.parentElement) lunchInp.parentElement.style.display = "none";
+
+      var boxId = "waynmar-beta-lunch-widget";
+      var box = document.getElementById(boxId);
+      if (!box) {
+        box = document.createElement("div");
+        box.id = boxId;
+        box.style.cssText = "grid-column:1 / -1;background:#F8FAFC;border:1.5px solid #0D1014;border-radius:2px;padding:8px 10px;margin:4px 0 6px 0;";
+        box.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+            '<span style="font-size:10px;font-weight:900;color:#0D1014;">LUNCH BREAK</span>' +
+            '<label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:900;color:#0D1014;cursor:pointer;">' +
+              '<input type="checkbox" id="waynmar-beta-lunch-chk" style="width:16px;height:16px;cursor:pointer;">' +
+              '<span id="waynmar-beta-lunch-chk-lbl">NO</span>' +
+            '</label>' +
+          '</div>' +
+          '<div id="waynmar-beta-lunch-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+            '<div>' +
+              '<div style="font-size:9px;font-weight:800;color:#334155;margin-bottom:2px;">LUNCH START</div>' +
+              '<select id="waynmar-beta-lunch-start" style="width:100%;padding:6px;border:1px solid #0D1014;background:#FFFFFF;color:#0D1014;font-size:11px;font-weight:700;"></select>' +
+            '</div>' +
+            '<div>' +
+              '<div style="font-size:9px;font-weight:800;color:#334155;margin-bottom:2px;">LUNCH FINISH</div>' +
+              '<select id="waynmar-beta-lunch-finish" style="width:100%;padding:6px;border:1px solid #0D1014;background:#FFFFFF;color:#0D1014;font-size:11px;font-weight:700;"></select>' +
+            '</div>' +
+          '</div>' +
+          '<div id="waynmar-beta-lunch-summary" style="font-size:10px;font-weight:800;color:#0F172A;margin-top:6px;">No lunch break (0 mins)</div>';
+        var targetRow = netInp.closest ? (netInp.closest("div").parentElement || netInp.parentElement) : netInp.parentElement;
+        if (targetRow && targetRow.parentElement) targetRow.parentElement.insertBefore(box, targetRow.nextSibling);
+        else if (netInp.parentElement) netInp.parentElement.appendChild(box);
       }
 
+      var chk = document.getElementById("waynmar-beta-lunch-chk");
+      var chkLbl = document.getElementById("waynmar-beta-lunch-chk-lbl");
+      var lStart = document.getElementById("waynmar-beta-lunch-start");
+      var lFinish = document.getElementById("waynmar-beta-lunch-finish");
+      var lRow = document.getElementById("waynmar-beta-lunch-row");
+      var sumEl = document.getElementById("waynmar-beta-lunch-summary");
+
+      if (!chk.dataset.init) {
+        chk.dataset.init = "1";
+        var initM = parseFloat(lunchInp.value) || 0;
+        chk.checked = initM > 0;
+        buildTimeOptions(lStart, startSel, "12:00 pm");
+        buildTimeOptions(lFinish, finishSel, "12:30 pm");
+        chk.addEventListener("change", function() { queueCalc(0); });
+        lStart.addEventListener("change", function() { queueCalc(0); });
+        lFinish.addEventListener("change", function() { queueCalc(0); });
+      } else {
+        buildTimeOptions(lStart, startSel, lStart.value || "12:00 pm");
+        buildTimeOptions(lFinish, finishSel, lFinish.value || "12:30 pm");
+      }
+
+      var hasLunch = !!chk.checked;
+      if (chkLbl) chkLbl.textContent = hasLunch ? "YES" : "NO";
+      if (lRow) {
+        lRow.style.opacity = hasLunch ? "1" : "0.45";
+        lStart.disabled = !hasLunch;
+        lFinish.disabled = !hasLunch;
+      }
+
+      var lunchMins = 0;
+      if (hasLunch) {
+        var lsM = parseTimeToMins(lStart.value);
+        var lfM = parseTimeToMins(lFinish.value);
+        if (lsM !== null && lfM !== null) {
+          var diffL = lfM - lsM;
+          if (diffL < 0) diffL += 1440;
+          lunchMins = diffL;
+        }
+      }
+      setInputValueClean(lunchInp, String(lunchMins));
+
+      var sM = parseTimeToMins(startSel.value);
+      var fM = parseTimeToMins(finishSel.value);
+      var netHours = "0.00";
+      if (sM !== null && fM !== null) {
+        var diffS = fM - sM;
+        if (diffS < 0) diffS += 1440;
+        netHours = (Math.max(0, diffS - lunchMins) / 60).toFixed(2);
+      }
+      if (sumEl) {
+        sumEl.textContent = hasLunch
+          ? ("Lunch deducted: " + lunchMins + " mins (" + (lunchMins / 60).toFixed(2) + "h) | Net: " + netHours + "h")
+          : ("No lunch break (0 mins) | Net: " + netHours + "h");
+      }
+      setInputValueClean(netInp, netHours);
+    } catch (_) {}
+  }
+
+  function queueCalc(ms) {
+    if (calcTimer) clearTimeout(calcTimer);
+    calcTimer = setTimeout(function() {
+      syncShiftEditCalc();
+      setTimeout(syncShiftEditCalc, 60);
+    }, typeof ms === "number" ? ms : 30);
+  }
+
+  function renderBetaBar() {
+    scheduled = false;
+    try {
+      if (!document.body) return;
+      if (isNativeApk()) {
+        var btns = document.querySelectorAll("button, a");
+        for (var i = 0; i < btns.length; i++) {
+          var b = btns[i];
+          if (!b || b.id === "waynmar-return-108-btn") continue;
+          var lbl = (b.textContent || "").replace(/\s+/g, " ").trim();
+          if (/^SYNC\s*QR$/i.test(lbl) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(lbl)) {
+            b.style.setProperty("display", "none", "important");
+          }
+        }
+      }
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var barId = "waynmar-rel-status-bar";
+      var barId = "waynmar-beta-109-bar";
       var existing = document.getElementById(barId);
-
       if (!inOps) {
         if (existing) existing.remove();
         return;
       }
-
-      var devMode = isDevUser();
-      var actionBtnHtml = "";
-      if (IS_BETA) {
-        actionBtnHtml = '<button type="button" id="waynmar-rel-action-btn" style="background:#334155;color:#F8FAFC;border:1px solid #94A3B8;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">LIVE STABLE</button>';
-      } else if (devMode) {
-        actionBtnHtml = '<button type="button" id="waynmar-rel-action-btn" style="background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;">TEST BETA 1.09</button>';
-      }
-
-      var borderCol = IS_BETA ? "#F59E0B" : "#22C55E";
-      var titleCol = IS_BETA ? "#F59E0B" : "#22C55E";
-      var nextHtml =
+      var showReturn = isNativeApk() && isDevUser();
+      var barHtml =
         '<div>' +
-          '<div style="font-size:11px;font-weight:900;color:' + titleCol + ';">' + REL.versionName.toUpperCase() + ' (BUILD ' + REL.versionCode + ')</div>' +
-          '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Channel: ' + REL.channel + '</div>' +
+          '<div style="font-size:11px;font-weight:900;color:#F59E0B;">1.09 BETA (BUILD 11)</div>' +
+          '<div id="waynmar-return-108-status" style="font-size:10px;color:#CBD5E1;margin-top:2px;">APK beta test build active</div>' +
         '</div>' +
-        actionBtnHtml;
-
+        (showReturn ? '<button type="button" id="waynmar-return-108-btn" style="background:#334155;color:#F8FAFC;border:1px solid #94A3B8;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">RETURN TO STABLE 1.08</button>' : '');
       if (!existing) {
         existing = document.createElement("div");
         existing.id = barId;
-        existing.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid " + borderCol + ";border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-        existing.innerHTML = nextHtml;
+        existing.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #F59E0B;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+        existing.innerHTML = barHtml;
         tab.insertBefore(existing, tab.firstChild);
-      } else if (existing.innerHTML !== nextHtml) {
-        existing.style.borderColor = borderCol;
-        existing.innerHTML = nextHtml;
+      } else if (existing.innerHTML !== barHtml) {
+        existing.innerHTML = barHtml;
       }
-
-      var actBtn = document.getElementById("waynmar-rel-action-btn");
-      if (actBtn) {
-        actBtn.onclick = function() {
-          if (IS_BETA) navigateClean(REL.stableWebUrl);
-          else navigateClean(REL.betaWebUrl);
-        };
+      var retBtn = document.getElementById("waynmar-return-108-btn");
+      var stEl = document.getElementById("waynmar-return-108-status");
+      if (retBtn) {
+        retBtn.onclick = function() { returnToStable108(stEl); };
       }
+      queueCalc(40);
     } catch (_) {}
   }
 
-  function queueSync() {
-    if (renderScheduled) return;
-    renderScheduled = true;
-    setTimeout(syncButtonsAndBar, 120);
+  function queueUi() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(renderBetaBar, 120);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", queueSync, { once: true });
-  } else {
-    queueSync();
-  }
-  document.addEventListener("click", queueSync, true);
+    document.addEventListener("DOMContentLoaded", queueUi, { once: true });
+  } else { queueUi(); }
+  document.addEventListener("click", queueUi, true);
+  document.addEventListener("change", function() { queueCalc(20); }, true);
+  document.addEventListener("input", function() { queueCalc(20); }, true);
 })();
 </script>
 <!-- WAYNMAR_CLEAN_RELEASE_END -->

@@ -3350,9 +3350,9 @@
                   '<option value="Full Time"' + (empType === 'Full Time' ? ' selected' : '') + '>Full Time</option>' +
                 '</select></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">BASE RATE ($/HR)</label>' +
-                '<input id="emp-ed-rate" type="number" step="0.25" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-rate" type="number" step="0.01" min="0" value="' + Number(emp.rate || 0) + '" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">OT RATE ($/HR)</label>' +
-                '<input id="emp-ed-otrate" type="number" step="0.25" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
+                '<input id="emp-ed-otrate" type="number" step="0.01" min="0" value="' + Number(emp.otRate || 0) + '" placeholder="0 = 1.5x" class="ind-input font-mono" style="width:100%;padding:8px;" /></div>' +
               '</div>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
                 '<div><label style="display:block;font-size:10px;font-weight:700;color:#475569;">AUTO OT APPLIES AFTER</label>' +
@@ -3421,7 +3421,7 @@
               '<div><label style="display:block;font-size:11px;font-weight:700;">LUNCH (MINS)</label>' +
               '<input id="dt-sh-lunch" type="number" min="0" value="' + eff.breakMinutes + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
               '<div><label style="display:block;font-size:11px;font-weight:700;">NET HOURS</label>' +
-              '<input id="dt-sh-hrs" type="number" step="0.25" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+              '<input id="dt-sh-hrs" type="number" step="0.01" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
             '</div>' +
             '<div><label style="display:block;font-size:11px;font-weight:700;">REASON FOR EDIT (OPTIONAL — E.G. FORGOT TO LOG OFF)</label>' +
             '<input id="dt-sh-reason" type="text" value="' + esc(pe && pe.reasonNote ? pe.reasonNote : '') + '" placeholder="Optional note explaining why edit is needed..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>' +
@@ -4491,7 +4491,7 @@
                 '<div><span style="font-size:10px;color:#64748B;">START</span><input id="ed-st-' + d + '" type="time" value="' + esc(first.startTime || '07:00') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">FINISH</span><input id="ed-en-' + d + '" type="time" value="' + esc(first.endTime || '15:30') + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
                 '<div><span style="font-size:10px;color:#64748B;">LUNCH (M)</span><input id="ed-br-' + d + '" type="number" min="0" value="' + Number(first.breakMinutes || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
-                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.25" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
+                '<div><span style="font-size:10px;color:#64748B;">NET HRS</span><input id="ed-hr-' + d + '" type="number" step="0.01" min="0" value="' + Number(first.netHours || 0) + '" class="ind-input font-mono" style="width:100%;padding:5px;font-size:12px;" /></div>' +
               '</div>' +
             '</div>';
           }
@@ -5528,22 +5528,21 @@ window.importVisionLinkCsvText=function(txt){
 <!-- WAYNMAR_CLEAN_RELEASE_START -->
 <script id="waynmar-clean-release-js">
 (function() {
-  if (window.__waynmarCleanReleaseInit) return;
-  window.__waynmarCleanReleaseInit = true;
-  var REL = {"versionCode":10,"versionName":"1.08 stable","channel":"stable","latestUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","stableWebUrl":"https://RBRTS16.github.io/Waynmar-ops/index.html","betaWebUrl":"https://RBRTS16.github.io/Waynmar-ops/beta-index.html","apkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
-  var IS_BETA = false;
-  var renderScheduled = false;
+  if (window.__waynmarApkStable108) return;
+  window.__waynmarApkStable108 = true;
+  var REL = {"versionCode":10,"versionName":"1.08 stable","channel":"stable","latestUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","stableHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","apkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var scheduled = false;
 
-  function isNativeCapacitor() {
+  function isNativeApk() {
     try {
       var c = window.Capacitor;
       return !!(c && typeof c.isNativePlatform === "function" && c.isNativePlatform());
     } catch (_) { return false; }
   }
 
-  function isWebBrowser() {
+  function isWebApp() {
     try {
-      if (isNativeCapacitor()) return false;
+      if (isNativeApk()) return false;
       return /^https?:/i.test(window.location.protocol || "");
     } catch (_) { return false; }
   }
@@ -5556,16 +5555,49 @@ window.importVisionLinkCsvText=function(txt){
     } catch (_) { return false; }
   }
 
-  function navigateClean(targetUrl) {
+  function applyApkBundleHtml(htmlStr) {
+    if (!htmlStr || htmlStr.length < 500) return false;
     try {
-      var sep = targetUrl.indexOf("?") === -1 ? "?t=" : "&t=";
-      window.location.replace(targetUrl + sep + Date.now());
-    } catch (_) {
-      window.location.href = targetUrl;
-    }
+      document.open();
+      document.write(htmlStr);
+      document.close();
+      return true;
+    } catch (_) { return false; }
   }
 
-  function downloadApkFile(ev) {
+  function installBetaIntoApk(statusEl) {
+    if (!isNativeApk()) return;
+    if (statusEl) statusEl.textContent = "Downloading 1.09 beta into APK...";
+    var u = REL.betaHtmlUrl + "?t=" + Date.now();
+    fetch(u, { cache: "no-store" })
+      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function(html) {
+        if (!html || html.length < 500) throw new Error("Empty beta HTML");
+        try {
+          localStorage.setItem("waynmar_apk_ota_html_v1", html);
+          localStorage.setItem("waynmar_apk_ota_ver_v1", "1.09 beta");
+        } catch (_) {}
+        if (statusEl) statusEl.textContent = "Applying 1.09 beta...";
+        setTimeout(function() { applyApkBundleHtml(html); }, 100);
+      })
+      .catch(function(err) {
+        if (statusEl) statusEl.textContent = "Beta update failed: " + (err && err.message ? err.message : "error");
+      });
+  }
+
+  function checkStoredApkBetaOnBoot() {
+    if (!isNativeApk()) return;
+    try {
+      if (localStorage.getItem("waynmar_apk_ota_ver_v1") === "1.09 beta" && isDevUser()) {
+        var saved = localStorage.getItem("waynmar_apk_ota_html_v1") || "";
+        if (saved.length > 500) {
+          applyApkBundleHtml(saved);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function downloadStableApk(ev) {
     if (ev) { ev.preventDefault(); ev.stopPropagation(); }
     var a = document.createElement("a");
     a.href = REL.apkUrl;
@@ -5576,91 +5608,78 @@ window.importVisionLinkCsvText=function(txt){
     setTimeout(function() { if (a.parentNode) a.parentNode.removeChild(a); }, 250);
   }
 
-  function syncButtonsAndBar() {
-    renderScheduled = false;
+  function renderStableBar() {
+    scheduled = false;
     try {
       if (!document.body) return;
-      var nativeApp = isNativeCapacitor();
-      var webApp = isWebBrowser();
+      var nativeApp = isNativeApk();
+      var webApp = isWebApp();
 
-      var buttons = document.querySelectorAll("button, a");
-      for (var i = 0; i < buttons.length; i++) {
-        var b = buttons[i];
-        if (!b || (b.id && b.id.indexOf("waynmar-rel-") === 0)) continue;
-        var label = (b.textContent || "").replace(/\s+/g, " ").trim();
-        if (nativeApp && (/^SYNC\s*QR$/i.test(label) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(label))) {
+      var btns = document.querySelectorAll("button, a");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!b || b.id === "waynmar-apk-beta-btn") continue;
+        var lbl = (b.textContent || "").replace(/\s+/g, " ").trim();
+        if (nativeApp && (/^SYNC\s*QR$/i.test(lbl) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(lbl))) {
           b.style.setProperty("display", "none", "important");
-        } else if (webApp && (/^SYNC\s*QR$/i.test(label) || b.getAttribute("data-wqr") === "1")) {
+        } else if (webApp && (/^SYNC\s*QR$/i.test(lbl) || b.getAttribute("data-wqr") === "1")) {
           b.setAttribute("data-wqr", "1");
           b.textContent = "DOWNLOAD LATEST STABLE";
           b.style.setProperty("background", "#FFCD11", "important");
           b.style.setProperty("color", "#0D1014", "important");
           b.style.setProperty("border", "2px solid #0D1014", "important");
           b.style.setProperty("font-weight", "900", "important");
-          b.onclick = downloadApkFile;
+          b.onclick = downloadStableApk;
         }
       }
 
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var barId = "waynmar-rel-status-bar";
+      var barId = "waynmar-stable-108-bar";
       var existing = document.getElementById(barId);
-
       if (!inOps) {
         if (existing) existing.remove();
         return;
       }
-
-      var devMode = isDevUser();
-      var actionBtnHtml = "";
-      if (IS_BETA) {
-        actionBtnHtml = '<button type="button" id="waynmar-rel-action-btn" style="background:#334155;color:#F8FAFC;border:1px solid #94A3B8;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">LIVE STABLE</button>';
-      } else if (devMode) {
-        actionBtnHtml = '<button type="button" id="waynmar-rel-action-btn" style="background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;">TEST BETA 1.09</button>';
-      }
-
-      var borderCol = IS_BETA ? "#F59E0B" : "#22C55E";
-      var titleCol = IS_BETA ? "#F59E0B" : "#22C55E";
-      var nextHtml =
+      var showBetaBtn = nativeApp && isDevUser();
+      var htmlBar =
         '<div>' +
-          '<div style="font-size:11px;font-weight:900;color:' + titleCol + ';">' + REL.versionName.toUpperCase() + ' (BUILD ' + REL.versionCode + ')</div>' +
-          '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Channel: ' + REL.channel + '</div>' +
+          '<div style="font-size:11px;font-weight:900;color:#22C55E;">1.08 STABLE (BUILD 10)</div>' +
+          '<div id="waynmar-apk-beta-status" style="font-size:10px;color:#CBD5E1;margin-top:2px;">' + (webApp ? 'Web live channel: 1.08 stable' : 'Stable APK build') + '</div>' +
         '</div>' +
-        actionBtnHtml;
+        (showBetaBtn ? '<button type="button" id="waynmar-apk-beta-btn" style="background:#FFCD11;color:#0D1014;border:none;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:900;cursor:pointer;">TEST BETA 1.09</button>' : '');
 
       if (!existing) {
         existing = document.createElement("div");
         existing.id = barId;
-        existing.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid " + borderCol + ";border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-        existing.innerHTML = nextHtml;
+        existing.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #22C55E;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+        existing.innerHTML = htmlBar;
         tab.insertBefore(existing, tab.firstChild);
-      } else if (existing.innerHTML !== nextHtml) {
-        existing.style.borderColor = borderCol;
-        existing.innerHTML = nextHtml;
+      } else if (existing.innerHTML !== htmlBar) {
+        existing.innerHTML = htmlBar;
       }
 
-      var actBtn = document.getElementById("waynmar-rel-action-btn");
-      if (actBtn) {
-        actBtn.onclick = function() {
-          if (IS_BETA) navigateClean(REL.stableWebUrl);
-          else navigateClean(REL.betaWebUrl);
-        };
+      var betaBtn = document.getElementById("waynmar-apk-beta-btn");
+      var stNode = document.getElementById("waynmar-apk-beta-status");
+      if (betaBtn) {
+        betaBtn.onclick = function() { installBetaIntoApk(stNode); };
       }
     } catch (_) {}
   }
 
-  function queueSync() {
-    if (renderScheduled) return;
-    renderScheduled = true;
-    setTimeout(syncButtonsAndBar, 120);
+  function queue() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(renderStableBar, 120);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", queueSync, { once: true });
+    document.addEventListener("DOMContentLoaded", function() { checkStoredApkBetaOnBoot(); queue(); }, { once: true });
   } else {
-    queueSync();
+    checkStoredApkBetaOnBoot();
+    queue();
   }
-  document.addEventListener("click", queueSync, true);
+  document.addEventListener("click", queue, true);
 })();
 </script>
 <!-- WAYNMAR_CLEAN_RELEASE_END -->
