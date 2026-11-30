@@ -7854,5 +7854,68 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_LIVE_SAFE_106_END -->
+<!-- WAYNMAR_KILL_BETA_OVERLAY_START -->
+<script id="waynmar-kill-beta-overlay-js">
+(function() {
+  if (window.__waynmarKillBetaOverlayActive) return;
+  window.__waynmarKillBetaOverlayActive = true;
+
+  function isBetaOverlayNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.id === "waynmar-web-download-stable-btn") return false;
+    if (el.closest && el.closest("#waynmar-web-download-stable-btn")) return false;
+    var txt = (el.textContent || "").trim();
+    if (!txt || txt.length > 140) return false;
+    return /DEV:\s*PUSH BETA|Dev-only beta channel|PUSH BETA\s*\(/i.test(txt);
+  }
+
+  function sweepBetaOverlays(root) {
+    try {
+      var scope = (root && root.querySelectorAll) ? root : document;
+      var candidates = scope.querySelectorAll("div, button, span, p");
+      for (var i = 0; i < candidates.length; i++) {
+        var el = candidates[i];
+        if (!isBetaOverlayNode(el)) continue;
+        var container = el.parentElement;
+        if (container && container !== document.body && container !== document.documentElement) {
+          var cTxt = (container.textContent || "").trim();
+          if (cTxt.length < 180 && /PUSH BETA|Dev-only beta channel/i.test(cTxt)) {
+            container.style.setProperty("display", "none", "important");
+            container.remove();
+            continue;
+          }
+        }
+        el.style.setProperty("display", "none", "important");
+        el.remove();
+      }
+    } catch (_) {}
+  }
+
+  sweepBetaOverlays(document);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function() { sweepBetaOverlays(document); }, { once: true });
+  }
+  var target = document.documentElement || document.body;
+  if (target && typeof MutationObserver !== "undefined") {
+    var obs = new MutationObserver(function(mutations) {
+      for (var m = 0; m < mutations.length; m++) {
+        var added = mutations[m].addedNodes;
+        for (var n = 0; n < added.length; n++) {
+          if (added[n] && added[n].nodeType === 1) {
+            if (isBetaOverlayNode(added[n])) {
+              added[n].style.setProperty("display", "none", "important");
+              if (added[n].parentNode) added[n].parentNode.removeChild(added[n]);
+            } else {
+              sweepBetaOverlays(added[n]);
+            }
+          }
+        }
+      }
+    });
+    obs.observe(target, { childList: true, subtree: true });
+  }
+})();
+</script>
+<!-- WAYNMAR_KILL_BETA_OVERLAY_END -->
 </body>
 </html>
