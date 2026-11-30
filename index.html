@@ -7769,23 +7769,32 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_FORCE_SYNC_QR_START -->
-<script id="waynmar-force-sync-qr-js">
+
+
+<!-- WAYNMAR_LIVE_107_STABLE_START -->
+<script id="waynmar-live-107-stable-js">
 (function() {
-  if (window.__waynmarForceSyncQr) return;
-  window.__waynmarForceSyncQr = true;
-  var CFG = {"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  if (window.__waynmarLive107Stable) return;
+  window.__waynmarLive107Stable = true;
+  var CFG = {"versionCode":9,"versionLabel":"1.07","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
+  var VER_TEXT = "v1.07 stable (Build 9)";
   var apkUrl = CFG.defaultApkUrl;
+
+  function isNativeApk() {
+    try {
+      var cap = window.Capacitor;
+      return !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+    } catch (_) { return false; }
+  }
 
   function isBrowserWeb() {
     try {
-      var cap = window.Capacitor;
-      if (cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()) return false;
+      if (isNativeApk()) return false;
       return /^https?:/i.test(window.location.protocol || "");
     } catch (_) { return false; }
   }
 
-  function startDownload(ev) {
+  function triggerApkDownload(ev) {
     if (ev) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
     var a = document.createElement("a");
     a.href = apkUrl;
@@ -7797,42 +7806,54 @@ setTimeout(function(){
     return false;
   }
 
-  function applySyncQrSwap() {
+  function pinVersionBadge() {
     try {
-      if (!isBrowserWeb() || !document.body) return;
-      var replaced = 0;
-      var nodes = document.querySelectorAll("button, a, div, span");
-      for (var i = 0; i < nodes.length; i++) {
-        var el = nodes[i];
-        if (!el || el.children.length > 2) continue;
-        var txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-        if (/^SYNC\s*QR$/i.test(txt) || el.getAttribute("data-wqr") === "1") {
-          el.setAttribute("data-wqr", "1");
-          el.textContent = "DOWNLOAD LATEST STABLE";
-          el.style.setProperty("background", "#FFCD11", "important");
-          el.style.setProperty("color", "#0D1014", "important");
-          el.style.setProperty("border", "2px solid #0D1014", "important");
-          el.style.setProperty("font-weight", "900", "important");
-          el.onclick = startDownload;
-          replaced++;
+      window.WAYNMAR_APP_VERSION = "1.07 stable";
+      window.WAYNMAR_BUILD_CODE = 9;
+      var targets = document.querySelectorAll("[data-waynmar-version], .app-version, .version-label, #app-version");
+      for (var i = 0; i < targets.length; i++) {
+        if (targets[i].textContent !== VER_TEXT) targets[i].textContent = VER_TEXT;
+      }
+      var tab = document.getElementById("tab-content");
+      if (tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || ""))) {
+        var pill = document.getElementById("waynmar-ver-pin-107-stable");
+        if (!pill) {
+          pill = document.createElement("div");
+          pill.id = "waynmar-ver-pin-107-stable";
+          pill.style.cssText = "background:#0D1014;color:#22C55E;border:1px solid #22C55E;padding:6px 10px;margin-bottom:8px;font-size:11px;font-weight:900;border-radius:2px;";
+          pill.textContent = "VERSION: " + VER_TEXT;
+          tab.insertBefore(pill, tab.firstChild);
+        } else if (pill.textContent !== "VERSION: " + VER_TEXT) {
+          pill.textContent = "VERSION: " + VER_TEXT;
         }
       }
-      var bodyTxt = document.body.innerText || "";
-      var onPin = bodyTxt.indexOf("CREW PIN TERMINAL") !== -1 && !/CLOCK OFF PAYROLL|PAYROLL SHIFT/i.test(bodyTxt);
+    } catch (_) {}
+  }
+
+  function syncControlsByPlatform() {
+    try {
+      if (!document.body) return;
+      var nativeApp = isNativeApk();
+      var webApp = isBrowserWeb();
+      var btns = document.querySelectorAll("button, a");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!b) continue;
+        var txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+        if (nativeApp && (/^SYNC\s*QR$/i.test(txt) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(txt))) {
+          b.style.setProperty("display", "none", "important");
+        } else if (webApp && (/^SYNC\s*QR$/i.test(txt) || b.getAttribute("data-wqr") === "1")) {
+          b.setAttribute("data-wqr", "1");
+          b.textContent = "DOWNLOAD LATEST STABLE";
+          b.style.setProperty("background", "#FFCD11", "important");
+          b.style.setProperty("color", "#0D1014", "important");
+          b.style.setProperty("border", "2px solid #0D1014", "important");
+          b.style.setProperty("font-weight", "900", "important");
+          b.onclick = triggerApkDownload;
+        }
+      }
       var fb = document.getElementById("waynmar-pin-fallback-dl");
-      if (onPin && replaced === 0) {
-        if (!fb) {
-          fb = document.createElement("button");
-          fb.type = "button";
-          fb.id = "waynmar-pin-fallback-dl";
-          fb.textContent = "DOWNLOAD LATEST STABLE";
-          fb.style.cssText = "display:block;width:100%;max-width:420px;margin:10px auto 16px;background:#FFCD11;color:#0D1014;border:2px solid #0D1014;border-radius:2px;padding:10px 14px;font-size:11px;font-weight:900;cursor:pointer;";
-          fb.onclick = startDownload;
-          document.body.appendChild(fb);
-        }
-      } else if (fb) {
-        fb.remove();
-      }
+      if (nativeApp && fb) fb.remove();
     } catch (_) {}
   }
 
@@ -7841,11 +7862,15 @@ setTimeout(function(){
     .then(function(d) { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
     .catch(function() {});
 
-  applySyncQrSwap();
-  document.addEventListener("click", function() { setTimeout(applySyncQrSwap, 180); }, true);
-  setInterval(applySyncQrSwap, 1200);
+  function tick() {
+    syncControlsByPlatform();
+    pinVersionBadge();
+  }
+  tick();
+  document.addEventListener("click", function() { setTimeout(tick, 180); }, true);
+  setInterval(tick, 1200);
 })();
 </script>
-<!-- WAYNMAR_FORCE_SYNC_QR_END -->
+<!-- WAYNMAR_LIVE_107_STABLE_END -->
 </body>
 </html>
