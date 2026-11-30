@@ -7763,15 +7763,22 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_LIVE_108_STABLE_START -->
-<script id="waynmar-live-108-stable-js">
+
+<!-- WAYNMAR_FORCE_108_STABLE_START -->
+<script id="waynmar-force-108-stable-js">
 (function() {
-  if (window.__waynmarLive108Stable) return;
-  window.__waynmarLive108Stable = true;
+  if (window.__waynmarForce108Stable) return;
+  window.__waynmarForce108Stable = true;
   var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
-  var CUR_VER = "v1.08 stable (Build 10)";
+  var VER_LABEL = "v1.08 stable (Build 10)";
   var apkUrl = CFG.defaultApkUrl;
-  var uiTimer = null;
+  var timer = null;
+
+  try {
+    localStorage.removeItem("waynmar_beta_enabled_v1");
+    localStorage.removeItem("waynmar_dev_beta_html_v1");
+    localStorage.removeItem("waynmar_dev_beta_code_v1");
+  } catch (_) {}
 
   function isNativeApk() {
     try {
@@ -7799,127 +7806,51 @@ setTimeout(function(){
     return false;
   }
 
-  function parseMinutes(val) {
-    if (!val) return null;
-    var s = String(val).trim();
-    var m24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-    if (m24) {
-      var hh = parseInt(m24[1], 10), mm = parseInt(m24[2], 10);
-      if (hh >= 0 && hh <= 24 && mm >= 0 && mm < 60) return hh * 60 + mm;
-    }
-    var m12 = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (m12) {
-      var h12 = parseInt(m12[1], 10), m12m = parseInt(m12[2], 10);
-      var ap = m12[3].toUpperCase();
-      if (ap === "PM" && h12 < 12) h12 += 12;
-      if (ap === "AM" && h12 === 12) h12 = 0;
-      if (h12 >= 0 && h12 <= 24 && m12m >= 0 && m12m < 60) return h12 * 60 + m12m;
-    }
-    return null;
+  function parseMins(v) {
+    if (!v) return null;
+    var m = String(v).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (!m) return null;
+    var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+    if (hh < 0 || hh > 24 || mm < 0 || mm >= 60) return null;
+    return hh * 60 + mm;
   }
 
-  function computeDecimalHours(startMins, endMins, breakMins) {
-    if (startMins === null || endMins === null) return null;
-    var diff = endMins - startMins;
-    if (diff < 0) diff += 1440;
-    var brk = (typeof breakMins === "number" && !isNaN(breakMins) && breakMins > 0) ? breakMins : 0;
-    var net = Math.max(0, diff - brk);
-    return (net / 60).toFixed(2);
-  }
-
-  function isStartField(el) {
-    var hint = ((el.id || "") + " " + (el.name || "") + " " + (el.placeholder || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
-    return /start|clock.?in|time.?in|from/i.test(hint);
-  }
-
-  function isEndField(el) {
-    var hint = ((el.id || "") + " " + (el.name || "") + " " + (el.placeholder || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
-    return /end|finish|clock.?out|time.?out|to/i.test(hint);
-  }
-
-  function isBreakField(el) {
-    var hint = ((el.id || "") + " " + (el.name || "") + " " + (el.placeholder || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
-    return /lunch|break|deduct/i.test(hint);
-  }
-
-  function isDecimalField(el) {
-    var hint = ((el.id || "") + " " + (el.name || "") + " " + (el.placeholder || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
-    return /decimal|hours|hrs|total.?h|net.?h/i.test(hint);
-  }
-
-  function findContainerInputs(target) {
-    var root = target;
-    for (var depth = 0; depth < 6 && root && root.parentElement; depth++) {
-      var p = root.parentElement;
-      var timeCount = p.querySelectorAll('input[type="time"], input[placeholder*=":"], select').length;
-      if (timeCount >= 2) { root = p; break; }
-      root = p;
-    }
-    return root || document;
-  }
-
-  function syncDecimalFor(target) {
-    try {
-      if (!target) return;
-      var scope = findContainerInputs(target);
-      var controls = scope.querySelectorAll("input, select");
-      var startVal = null, endVal = null, breakMins = 0;
-      var decTargets = [];
-      var timePairs = [];
-
-      for (var i = 0; i < controls.length; i++) {
-        var c = controls[i];
-        if (c.type === "time" || /\d{1,2}:\d{2}/.test(c.value || "") || /time|clock|start|end/i.test((c.id || "") + " " + (c.name || ""))) {
-          if (isStartField(c) && c.value) startVal = c.value;
-          else if (isEndField(c) && c.value) endVal = c.value;
-          else if (isBreakField(c)) {
-            var bv = parseFloat(c.value);
-            if (!isNaN(bv)) breakMins = /lunch.?hr|break.?hr/i.test((c.id || "") + " " + (c.name || "")) ? bv * 60 : bv;
-          } else if (parseMinutes(c.value) !== null) {
-            timePairs.push(c);
-          }
-        } else if (isDecimalField(c) && (c.type === "number" || c.type === "text")) {
-          decTargets.push(c);
-        }
-      }
-
-      if (!startVal && timePairs.length >= 2) startVal = timePairs[0].value;
-      if (!endVal && timePairs.length >= 2) endVal = timePairs[1].value;
-
-      var sMin = parseMinutes(startVal);
-      var eMin = parseMinutes(endVal);
-      var decStr = computeDecimalHours(sMin, eMin, breakMins);
-      if (decStr === null) return;
-
-      for (var j = 0; j < decTargets.length; j++) {
-        var dEl = decTargets[j];
-        if (dEl.value !== decStr) {
-          dEl.value = decStr;
-          dEl.dispatchEvent(new Event("input", { bubbles: true }));
-          dEl.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-      }
-
-      var labels = scope.querySelectorAll("span, div, strong, b, label");
-      for (var k = 0; k < labels.length; k++) {
-        var lb = labels[k];
-        if (lb.children.length > 0) continue;
-        var txt = lb.textContent || "";
-        if (/^\d+\.\d{1,2}\s*h(rs?)?$/i.test(txt.trim()) && isDecimalField(lb)) {
-          lb.textContent = decStr + "h";
-        }
-      }
-    } catch (_) {}
-  }
-
-  function handleTimeChange(ev) {
+  function recalcDecimal(ev) {
     var t = ev && ev.target;
     if (!t || !/^(INPUT|SELECT)$/i.test(t.tagName)) return;
-    if (isDecimalField(t) && !isStartField(t) && !isEndField(t)) return;
-    syncDecimalFor(t);
+    var hint = ((t.id || "") + " " + (t.name || "") + " " + (t.placeholder || "")).toLowerCase();
+    if (/decimal|hours|hrs/i.test(hint) && !/start|end|time|clock/i.test(hint)) return;
+    var scope = t;
+    for (var d = 0; d < 6 && scope && scope.parentElement; d++) {
+      var p = scope.parentElement;
+      if (p.querySelectorAll('input[type="time"], input[placeholder*=":"], select').length >= 2) { scope = p; break; }
+      scope = p;
+    }
+    var controls = (scope || document).querySelectorAll("input, select");
+    var sVal = null, eVal = null, brk = 0, decInputs = [];
+    for (var i = 0; i < controls.length; i++) {
+      var c = controls[i];
+      var ch = ((c.id || "") + " " + (c.name || "") + " " + (c.placeholder || "")).toLowerCase();
+      if (/start|clock.?in|time.?in/i.test(ch) && c.value) sVal = c.value;
+      else if (/end|finish|clock.?out|time.?out/i.test(ch) && c.value) eVal = c.value;
+      else if (/lunch|break/i.test(ch)) { var bv = parseFloat(c.value); if (!isNaN(bv)) brk = bv; }
+      else if (/decimal|hours|hrs/i.test(ch) && (c.type === "number" || c.type === "text")) decInputs.push(c);
+    }
+    var sM = parseMins(sVal), eM = parseMins(eVal);
+    if (sM === null || eM === null) return;
+    var diff = eM - sM;
+    if (diff < 0) diff += 1440;
+    var decStr = (Math.max(0, diff - brk) / 60).toFixed(2);
+    for (var j = 0; j < decInputs.length; j++) {
+      if (decInputs[j].value !== decStr) {
+        decInputs[j].value = decStr;
+        decInputs[j].dispatchEvent(new Event("input", { bubbles: true }));
+        decInputs[j].dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
   }
 
-  function renderOnce() {
+  function applyUi() {
     try {
       if (!document.body) return;
       var nativeApp = isNativeApk();
@@ -7928,10 +7859,10 @@ setTimeout(function(){
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
         if (!b) continue;
-        var t = (b.textContent || "").replace(/\s+/g, " ").trim();
-        if (nativeApp && (/^SYNC\s*QR$/i.test(t) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(t))) {
+        var txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+        if (nativeApp && (/^SYNC\s*QR$/i.test(txt) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(txt))) {
           b.style.setProperty("display", "none", "important");
-        } else if (webApp && (/^SYNC\s*QR$/i.test(t) || b.getAttribute("data-wqr") === "1")) {
+        } else if (webApp && (/^SYNC\s*QR$/i.test(txt) || b.getAttribute("data-wqr") === "1")) {
           b.setAttribute("data-wqr", "1");
           b.textContent = "DOWNLOAD LATEST STABLE";
           b.style.setProperty("background", "#FFCD11", "important");
@@ -7941,19 +7872,15 @@ setTimeout(function(){
           b.onclick = triggerApkDownload;
         }
       }
-      var verEls = document.querySelectorAll("[data-waynmar-version], .app-version, .version-label, #app-version");
-      for (var j = 0; j < verEls.length; j++) {
-        if (verEls[j].textContent !== CUR_VER) verEls[j].textContent = CUR_VER;
-      }
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var badge = document.getElementById("waynmar-108-stable-ver-bar");
+      var badge = document.getElementById("waynmar-force-108-badge");
       if (inOps) {
         if (!badge) {
           badge = document.createElement("div");
-          badge.id = "waynmar-108-stable-ver-bar";
+          badge.id = "waynmar-force-108-badge";
           badge.style.cssText = "background:#0D1014;color:#22C55E;border:1.5px solid #22C55E;border-radius:2px;padding:7px 10px;margin-bottom:8px;font-size:11px;font-weight:900;";
-          badge.textContent = "VERSION: " + CUR_VER;
+          badge.textContent = "VERSION: " + VER_LABEL;
           tab.insertBefore(badge, tab.firstChild);
         }
       } else if (badge) {
@@ -7962,26 +7889,20 @@ setTimeout(function(){
     } catch (_) {}
   }
 
-  function scheduleRender() {
-    if (uiTimer) clearTimeout(uiTimer);
-    uiTimer = setTimeout(renderOnce, 150);
-  }
-
+  function sched() { if (timer) clearTimeout(timer); timer = setTimeout(applyUi, 150); }
   fetch(CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
-    .then(function(r) { return r.ok ? r.json() : null; })
-    .then(function(d) { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
-    .catch(function() {});
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
+    .catch(() => {});
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scheduleRender, { once: true });
-  } else {
-    scheduleRender();
-  }
-  document.addEventListener("click", scheduleRender, true);
-  document.addEventListener("input", handleTimeChange, true);
-  document.addEventListener("change", handleTimeChange, true);
+    document.addEventListener("DOMContentLoaded", sched, { once: true });
+  } else { sched(); }
+  document.addEventListener("click", sched, true);
+  document.addEventListener("input", recalcDecimal, true);
+  document.addEventListener("change", recalcDecimal, true);
 })();
 </script>
-<!-- WAYNMAR_LIVE_108_STABLE_END -->
+<!-- WAYNMAR_FORCE_108_STABLE_END -->
 </body>
 </html>
