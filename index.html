@@ -2482,7 +2482,7 @@
                   var startHhMm = window.waynmarToHhMm ? window.waynmarToHhMm(s.startedAt) : '07:00';
                   var endHhMm = (!s.isLive && s.endedAt && window.waynmarToHhMm) ? window.waynmarToHhMm(s.endedAt) : '';
                   var rowKey = esc(String(s.id || ('idx_' + idx)));
-                  return '<div class="ind-subcard w-ts-inline-card" data-seg-id="' + rowKey + '" data-seg-started="' + esc(String(s.startedAt || '')) + '" data-seg-ended="' + esc(String(s.endedAt || '')) + '" data-seg-user="' + esc(String(s.userName || '')) + '" data-seg-userid="' + esc(String(s.userId || '')) + '" data-seg-live="' + (s.isLive ? '1' : '0') + '" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
+                  return '<div class="ind-subcard w-ts-inline-card" data-seg-id="' + rowKey + '" data-seg-started="' + esc(String(s.startedAt || '')) + '" data-seg-ended="' + esc(String(s.endedAt || '')) + '" data-seg-user="' + esc(String(s.userName || '')) + '" data-seg-userid="' + esc(String(s.userId || '')) + '" data-seg-machine="' + esc(String(s.machineName || '')) + '" data-seg-machineid="' + esc(String(s.machineId || '')) + '" data-seg-live="' + (s.isLive ? '1' : '0') + '" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
                     '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
                       '<div><strong style="font-size:15px;">' + esc(s.userName) + '</strong><div style="font-size:13px;color:#00738A;font-weight:700;">Machine: ' + esc(s.machineName) + '</div></div>' +
                       '<div style="text-align:right;">' +
@@ -8241,8 +8241,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarStableTsSave) return;
-  window.__waynmarStableTsSave = true;
+  if (window.__waynmarTsRedesignFinal) return;
+  window.__waynmarTsRedesignFinal = true;
 
   window.waynmarToHhMm = function(ts) {
     if (ts === null || ts === undefined || ts === "") return "07:00";
@@ -8328,25 +8328,12 @@ setTimeout(function(){
     return false;
   }
 
-  function writeStatePersistence() {
-    if (typeof state === "undefined" || !state) return;
-    try {
-      if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      }
-    } catch (_) {}
-    try {
-      for (var k = 0; k < localStorage.length; k++) {
-        var key = localStorage.key(k);
-        if (!key) continue;
-        var raw = localStorage.getItem(key);
-        if (raw && raw.indexOf("jobSessionLogs") !== -1) {
-          localStorage.setItem(key, JSON.stringify(state));
-        }
-      }
-    } catch (_) {}
-    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
-    try { if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) pushStateToFirestore().catch(function() {}); } catch (_) {}
+  function commitSave() {
+    if (typeof saveAppState === "function") {
+      saveAppState();
+    } else if (typeof state !== "undefined" && state) {
+      try { localStorage.setItem("waynmar_cat_kobelco_v8", JSON.stringify(state)); } catch (_) {}
+    }
   }
 
   function saveInlineCardTimes(card) {
@@ -8407,8 +8394,8 @@ setTimeout(function(){
         jobId: (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "",
         userId: userId,
         userName: userName,
-        machineId: "",
-        machineName: (card.textContent || "").indexOf("No Vehicle") !== -1 ? "No Vehicle (On Foot / Ground)" : "Unassigned",
+        machineId: card.getAttribute("data-seg-machineid") || "",
+        machineName: card.getAttribute("data-seg-machine") || "Unassigned",
         startedAt: nextStartMs,
         endedAt: nextEndMs,
         breakMinutes: 0,
@@ -8425,11 +8412,11 @@ setTimeout(function(){
       rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
     }
 
-    writeStatePersistence();
+    commitSave();
     if (typeof toast === "function") toast("Times saved");
     if (typeof renderCurrentTab === "function") renderCurrentTab();
     if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
-      setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 40);
+      setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 35);
     }
   }
 
