@@ -7778,11 +7778,7 @@ setTimeout(function(){
   var isApplyingOta = false;
 
   try {
-    var curCachedCode = Number(localStorage.getItem("waynmar_ota_code_v1") || "0");
-    if (curCachedCode <= Number(BUILD_CFG.versionCode)) {
-      localStorage.setItem("waynmar_ota_code_v1", String(BUILD_CFG.versionCode));
-      localStorage.setItem("waynmar_ota_ver_v1", FULL_VER);
-    }
+    (function(){try{var c=Number(localStorage.getItem('waynmar_ota_code_v1')||'0');var v=String(localStorage.getItem('waynmar_ota_ver_v1')||'');if(c<6||/1\.03/i.test(v)){localStorage.removeItem('waynmar_ota_html_v1');localStorage.setItem('waynmar_ota_code_v1','6');localStorage.setItem('waynmar_ota_ver_v1','1.04 stable');}}catch(_){}})();
   } catch (_) {}
 
   function parseVerNum(v) {
@@ -7932,7 +7928,7 @@ setTimeout(function(){
     updateSettingsBanner();
     window.waynmarCheckLiveExceeds();
   }, 1200);
-  setInterval(updateSettingsBanner, 2500);
+  setTimeout(updateSettingsBanner, 400);
 })();
 </script>
 <!-- WAYNMAR_BETA_STABLE_END -->
