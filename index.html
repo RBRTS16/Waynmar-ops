@@ -1,30 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- WAYNMAR_OTA_BOOT_START -->
-<script id="waynmar-ota-boot-js">
-(function() {
-  try {
-    if (window.__waynmarOtaBooted) return;
-    var BUNDLED_CODE = 7;
-    var cachedCode = Number(localStorage.getItem("waynmar_ota_code_v1") || "0");
-    var cachedHtml = localStorage.getItem("waynmar_ota_html_v1") || "";
-    if (cachedCode <= BUNDLED_CODE) {
-      localStorage.removeItem("waynmar_ota_html_v1");
-      localStorage.setItem("waynmar_ota_code_v1", "7");
-      localStorage.setItem("waynmar_ota_ver_v1", "1.05 stable");
-      return;
-    }
-    if (cachedCode > BUNDLED_CODE && cachedHtml.indexOf("<!DOCTYPE html>") !== -1) {
-      window.__waynmarOtaBooted = true;
-      document.open();
-      document.write(cachedHtml);
-      document.close();
-    }
-  } catch (_) {}
-})();
-</script>
-<!-- WAYNMAR_OTA_BOOT_END -->
+
 
 
   <meta charset="UTF-8" />
@@ -7783,28 +7760,73 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_LIVE_SAFE_106_START -->
-<script id="waynmar-live-safe-106-js">
+
+
+<!-- WAYNMAR_FINAL_STABLE_106_START -->
+<script id="waynmar-final-stable-106-js">
 (function() {
-  if (window.__waynmarLiveSafe106) return;
-  window.__waynmarLiveSafe106 = true;
+  if (window.__waynmarFinalStable106) return;
+  window.__waynmarFinalStable106 = true;
   var CFG = {"versionCode":8,"versionLabel":"1.06","channel":"stable","pushLiveOnOpen":true,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
   var apkUrl = CFG.defaultApkUrl;
 
-  function removeStrayBetaOverlays() {
+  function lockVersionKeys() {
     try {
-      var ids = ["waynmar-web-apk-bar", "waynmar-apk-dev-beta-box"];
-      ids.forEach(function(id) {
+      localStorage.removeItem("waynmar_ota_html_v1");
+      localStorage.removeItem("waynmar_dev_beta_html_v1");
+      localStorage.setItem("waynmar_ota_code_v1", String(CFG.versionCode));
+      localStorage.setItem("waynmar_ota_ver_v1", "1.06 stable");
+      window.WAYNMAR_APP_VERSION = "1.06 stable";
+      window.WAYNMAR_BUILD_CODE = CFG.versionCode;
+    } catch (_) {}
+  }
+
+  function killBetaBoxes() {
+    try {
+      var knownIds = ["waynmar-web-apk-bar", "waynmar-apk-dev-beta-box"];
+      knownIds.forEach(function(id) {
         var el = document.getElementById(id);
-        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (el) el.remove();
       });
-      var nodes = document.querySelectorAll("body > div, body > button");
+      var nodes = document.querySelectorAll("div, button, span, p, small");
       for (var i = 0; i < nodes.length; i++) {
-        var n = nodes[i];
-        if (!n || n.id === "waynmar-web-download-stable-btn") continue;
-        var t = (n.textContent || "");
-        if (/PUSH BETA|Dev-only beta channel/i.test(t) && n.parentNode) {
-          n.parentNode.removeChild(n);
+        var el = nodes[i];
+        if (!el || el.id === "waynmar-web-download-stable-btn") continue;
+        if (el.closest && el.closest("#waynmar-web-download-stable-btn")) continue;
+        var raw = (el.textContent || "").trim();
+        if (!raw || raw.length > 160) continue;
+        if (/DEV:\s*PUSH BETA|Dev-only beta channel|PUSH BETA\s*\(/i.test(raw)) {
+          var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+          var target = (cs && (cs.position === "fixed" || cs.position === "absolute")) ? el : el;
+          target.style.setProperty("display", "none", "important");
+          target.style.setProperty("visibility", "hidden", "important");
+          if (target.parentNode) target.parentNode.removeChild(target);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function restoreVersionDisplay() {
+    lockVersionKeys();
+    try {
+      var verTargets = document.querySelectorAll("[data-waynmar-version], .app-version, .version-label, #app-version");
+      for (var i = 0; i < verTargets.length; i++) {
+        var t = (verTargets[i].textContent || "").trim();
+        if (!t || /beta|1\.0[345]/i.test(t)) {
+          verTargets[i].textContent = "v1.06 stable";
+        }
+      }
+      var tab = document.getElementById("tab-content");
+      if (tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || ""))) {
+        var badge = document.getElementById("waynmar-stable-ver-pill");
+        if (!badge) {
+          badge = document.createElement("div");
+          badge.id = "waynmar-stable-ver-pill";
+          badge.style.cssText = "background:#0D1014;color:#22C55E;border:1px solid #22C55E;padding:6px 10px;margin-bottom:8px;font-size:11px;font-weight:900;border-radius:2px;";
+          badge.textContent = "VERSION: v1.06 stable (Build 8)";
+          tab.insertBefore(badge, tab.firstChild);
+        } else {
+          badge.textContent = "VERSION: v1.06 stable (Build 8)";
         }
       }
     } catch (_) {}
@@ -7818,8 +7840,7 @@ setTimeout(function(){
     } catch (_) { return false; }
   }
 
-  function ensureWebStableDownloadBtn() {
-    removeStrayBetaOverlays();
+  function mountWebDownloadBtn() {
     if (!document.body || !isBrowserWeb()) return;
     if (document.getElementById("waynmar-web-download-stable-btn")) return;
     var btn = document.createElement("button");
@@ -7840,82 +7861,27 @@ setTimeout(function(){
     document.body.appendChild(btn);
   }
 
+  lockVersionKeys();
+  killBetaBoxes();
+  restoreVersionDisplay();
+  mountWebDownloadBtn();
+
   fetch(CFG.dbUrl + "?t=" + Date.now(), { cache: "no-store" })
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(d) { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
     .catch(function() {});
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", ensureWebStableDownloadBtn, { once: true });
-  } else {
-    ensureWebStableDownloadBtn();
-  }
-  setTimeout(removeStrayBetaOverlays, 800);
-})();
-</script>
-<!-- WAYNMAR_LIVE_SAFE_106_END -->
-<!-- WAYNMAR_KILL_BETA_OVERLAY_START -->
-<script id="waynmar-kill-beta-overlay-js">
-(function() {
-  if (window.__waynmarKillBetaOverlayActive) return;
-  window.__waynmarKillBetaOverlayActive = true;
-
-  function isBetaOverlayNode(el) {
-    if (!el || el.nodeType !== 1) return false;
-    if (el.id === "waynmar-web-download-stable-btn") return false;
-    if (el.closest && el.closest("#waynmar-web-download-stable-btn")) return false;
-    var txt = (el.textContent || "").trim();
-    if (!txt || txt.length > 140) return false;
-    return /DEV:\s*PUSH BETA|Dev-only beta channel|PUSH BETA\s*\(/i.test(txt);
-  }
-
-  function sweepBetaOverlays(root) {
-    try {
-      var scope = (root && root.querySelectorAll) ? root : document;
-      var candidates = scope.querySelectorAll("div, button, span, p");
-      for (var i = 0; i < candidates.length; i++) {
-        var el = candidates[i];
-        if (!isBetaOverlayNode(el)) continue;
-        var container = el.parentElement;
-        if (container && container !== document.body && container !== document.documentElement) {
-          var cTxt = (container.textContent || "").trim();
-          if (cTxt.length < 180 && /PUSH BETA|Dev-only beta channel/i.test(cTxt)) {
-            container.style.setProperty("display", "none", "important");
-            container.remove();
-            continue;
-          }
-        }
-        el.style.setProperty("display", "none", "important");
-        el.remove();
-      }
-    } catch (_) {}
-  }
-
-  sweepBetaOverlays(document);
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function() { sweepBetaOverlays(document); }, { once: true });
-  }
-  var target = document.documentElement || document.body;
-  if (target && typeof MutationObserver !== "undefined") {
-    var obs = new MutationObserver(function(mutations) {
-      for (var m = 0; m < mutations.length; m++) {
-        var added = mutations[m].addedNodes;
-        for (var n = 0; n < added.length; n++) {
-          if (added[n] && added[n].nodeType === 1) {
-            if (isBetaOverlayNode(added[n])) {
-              added[n].style.setProperty("display", "none", "important");
-              if (added[n].parentNode) added[n].parentNode.removeChild(added[n]);
-            } else {
-              sweepBetaOverlays(added[n]);
-            }
-          }
-        }
-      }
+  var root = document.documentElement || document.body;
+  if (root && typeof MutationObserver !== "undefined") {
+    var obs = new MutationObserver(function() {
+      killBetaBoxes();
+      restoreVersionDisplay();
+      mountWebDownloadBtn();
     });
-    obs.observe(target, { childList: true, subtree: true });
+    obs.observe(root, { childList: true, subtree: true, characterData: true });
   }
 })();
 </script>
-<!-- WAYNMAR_KILL_BETA_OVERLAY_END -->
+<!-- WAYNMAR_FINAL_STABLE_106_END -->
 </body>
 </html>
