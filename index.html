@@ -6348,7 +6348,10 @@ setTimeout(function(){
     if (!document.getElementById("vl-hub-live-box")) {
       var bodyEl = document.getElementById("modal-body");
       var host = bodyEl || (document.querySelector("[data-action=\"vl-simulate-ping\"]") ? document.querySelector("[data-action=\"vl-simulate-ping\"]").parentElement : null);
-      if (host && host.isConnected && /visionlink/i.test(host.innerText || "")) {
+      var mTitle = document.getElementById("modal-title");
+        var isVlHubModal = !!(mTitle && /^\s*visionlink\s+hub\b/i.test(mTitle.textContent || ""));
+        if (!isVlHubModal) { var staleBox = document.getElementById("vl-hub-live-box"); if (staleBox) staleBox.remove(); }
+        if (host && host.isConnected && isVlHubModal) {
         var box = document.createElement("div");
         box.id = "vl-hub-live-box";
         box.innerHTML = "<button id=\"vl-hub-live-open-btn\" type=\"button\">OPEN VISIONLINK WEBVIEW LIVE CAPTURE</button><button id=\"vl-hub-live-sync-btn\" type=\"button\">SYNC STAGED LIVE DATA TO MACHINES</button><div id=\"vl-hub-live-status\"></div><div id=\"vl-hub-live-history\"></div><pre id=\"vl-hub-live-json\">[]</pre>";
@@ -6410,7 +6413,6 @@ setTimeout(function(){
         setTimeout(mountOrUpdateHubBox, 250);
       }
     }
-    setTimeout(mountOrUpdateHubBox, 90);
   }, false);
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function() { setTimeout(mountOrUpdateHubBox, 150); });
@@ -7567,104 +7569,6 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_NOTIF_FUEL_END -->
-<!-- WAYNMAR_HOURLY_VL_START -->
-<script id="waynmar-hourly-vl-js">
-(function() {
-  if (window.__waynmarHourlyVlActive) return;
-  window.__waynmarHourlyVlActive = true;
-  var HOUR_MS = 60 * 60 * 1000;
-  var PREF_ENABLED = "waynmar_vl_hourly_enabled_v1";
-  var PREF_LAST_RUN = "waynmar_vl_hourly_last_ms_v1";
-  var running = false;
-
-  function isHourlyEnabled() {
-    try { return localStorage.getItem(PREF_ENABLED) !== "0"; } catch (_) { return true; }
-  }
-
-  function getLastRunMs() {
-    try { return Number(localStorage.getItem(PREF_LAST_RUN) || "0") || 0; } catch (_) { return 0; }
-  }
-
-  function setLastRunMs(ms) {
-    try { localStorage.setItem(PREF_LAST_RUN, String(ms)); } catch (_) {}
-  }
-
-  function goToMachinesTab() {
-    var target = document.querySelector("[data-tab=\"fleet\"], [data-nav=\"fleet\"], [data-action=\"nav-tab\"][data-tab=\"fleet\"], button[data-target=\"fleet\"]");
-    if (target && typeof target.click === "function") {
-      target.click();
-      return true;
-    }
-    if (typeof window.switchTab === "function") { window.switchTab("fleet"); return true; }
-    if (typeof switchTab === "function") { switchTab("fleet"); return true; }
-    return false;
-  }
-
-  function isUserBusy() {
-    var ae = document.activeElement;
-    if (ae && /^(INPUT|TEXTAREA|SELECT)$/i.test(ae.tagName || "")) return true;
-    var overlays = ["#wch-overlay", "#wqh-overlay", "#wchub-overlay"];
-    for (var i = 0; i < overlays.length; i++) {
-      var el = document.querySelector(overlays[i]);
-      if (el && window.getComputedStyle(el).display !== "none") return true;
-    }
-    return false;
-  }
-
-  function triggerVisionLinkPortal() {
-    try {
-      var cap = window.Capacitor;
-      var plug = cap && cap.Plugins && cap.Plugins.VisionLinkCapture;
-      if (plug && typeof plug.openPortal === "function") {
-        plug.openPortal({ url: "https://vl.cat.com", backgroundSync: true });
-        return true;
-      }
-    } catch (_) {}
-    try {
-      if (window.WaynmarNative && typeof window.WaynmarNative.openPortal === "function") {
-        window.WaynmarNative.openPortal("https://vl.cat.com");
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  window.waynmarRunVisionLinkHourlySync = function(force) {
-    if (running) return;
-    if (!force && !isHourlyEnabled()) return;
-    if (!force && isUserBusy()) return;
-    running = true;
-    setLastRunMs(Date.now());
-    goToMachinesTab();
-    setTimeout(function() {
-      triggerVisionLinkPortal();
-      setTimeout(function() { running = false; }, 1500);
-    }, 120);
-  };
-
-  window.waynmarSetVisionLinkHourlyEnabled = function(enabled) {
-    try { localStorage.setItem(PREF_ENABLED, enabled ? "1" : "0"); } catch (_) {}
-  };
-
-  function checkHourlyTick() {
-    if (!isHourlyEnabled()) return;
-    if (document.hidden) return;
-    if (isUserBusy()) return;
-    var now = Date.now();
-    var last = getLastRunMs();
-    if (!last || (now - last) >= HOUR_MS) {
-      window.waynmarRunVisionLinkHourlySync(false);
-    }
-  }
-
-  setInterval(checkHourlyTick, 60000);
-  document.addEventListener("visibilitychange", function() {
-    if (!document.hidden) setTimeout(checkHourlyTick, 800);
-  });
-  setTimeout(checkHourlyTick, 2500);
-})();
-</script>
-<!-- WAYNMAR_HOURLY_VL_END -->
 <!-- WAYNMAR_UPDATE_PROMPT_START -->
 <style id="waynmar-update-prompt-css">
   #wupd-overlay { position: fixed; inset: 0; background: rgba(13,16,20,0.88); z-index: 10050; display: none; align-items: center; justify-content: center; padding: 14px; }
