@@ -8233,10 +8233,9 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarCamAndJobTs) return;
-  window.__waynmarCamAndJobTs = true;
+  if (window.__waynmarCamAndJobTsV2) return;
+  window.__waynmarCamAndJobTsV2 = true;
 
-  // Request Capacitor/Android camera permission if exposed by native bridge
   function requestNativeCameraPermIfNeeded() {
     try {
       var cap = window.Capacitor;
@@ -8264,7 +8263,6 @@ setTimeout(function(){
     if (statusEl) statusEl.textContent = "LIVE CAMERA ACTIVE - ALIGN CODE IN FRAME";
   }
 
-  // Wrap or enhance launchRearCameraStream with fallback constraint & permission prompt
   if (typeof window.launchRearCameraStream === "function") {
     var origLaunchCam = window.launchRearCameraStream;
     window.launchRearCameraStream = function() {
@@ -8275,13 +8273,13 @@ setTimeout(function(){
       requestNativeCameraPermIfNeeded().then(function() {
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
           .then(attachStreamToVideo)
-          .catch(function(err) {
+          .catch(function() {
             navigator.mediaDevices.getUserMedia({ video: true, audio: false })
               .then(attachStreamToVideo)
               .catch(function(err2) {
                 if (statusEl) {
-                  var msg = (err2 && err2.name) || (err && err.name) || "Camera blocked";
-                  statusEl.textContent = "Camera " + msg + " - check Android Camera permission or tap PHOTO CAPTURE.";
+                  var msg = (err2 && err2.name) || "Camera blocked";
+                  statusEl.textContent = "Camera " + msg + " - grant Camera permission or tap PHOTO CAPTURE.";
                 }
               });
           });
@@ -8303,27 +8301,53 @@ setTimeout(function(){
     return isNaN(p) ? (fallbackTs || null) : p;
   }
 
-  window.openJobTimestampEditor = function(sessionKey) {
-    try {
-      var stateObj = (typeof appState !== "undefined" && appState) ? appState : null;
-      if (!stateObj) return;
-      var target = null;
-      var pools = [];
-      if (Array.isArray(stateObj.jobSessions)) pools.push(stateObj.jobSessions);
-      if (Array.isArray(stateObj.sessions)) pools.push(stateObj.sessions);
-      if (Array.isArray(stateObj.clockSessions)) pools.push(stateObj.clockSessions);
-      if (Array.isArray(stateObj.jobs)) {
-        stateObj.jobs.forEach(function(j) {
-          if (j && Array.isArray(j.sessions)) pools.push(j.sessions);
-        });
+  function collectAllSessionArrays(stateObj) {
+    var arrays = [];
+    if (!stateObj || typeof stateObj !== "object") return arrays;
+    Object.keys(stateObj).forEach(function(k) {
+      var val = stateObj[k];
+      if (Array.isArray(val) && val.length > 0 && val[0] && typeof val[0] === "object" && ("startedAt" in val[0] || "endedAt" in val[0] || "isLive" in val[0])) {
+        arrays.push(val);
       }
-      for (var i = 0; i < pools.length && !target; i++) {
-        for (var j = 0; j < pools[i].length; j++) {
-          var item = pools[i][j];
-          var k = item && (item.id || item.sessionId || (String(item.startedAt || "") + "_" + j));
-          if (String(k) === String(sessionKey)) { target = item; break; }
+    });
+    if (Array.isArray(stateObj.jobs)) {
+      stateObj.jobs.forEach(function(j) {
+        if (!j || typeof j !== "object") return;
+        Object.keys(j).forEach(function(jk) {
+          var jv = j[jk];
+          if (Array.isArray(jv) && jv.length > 0 && jv[0] && typeof jv[0] === "object" && ("startedAt" in jv[0] || "endedAt" in jv[0] || "isLive" in jv[0])) {
+            arrays.push(jv);
+          }
+        });
+      });
+    }
+    return arrays;
+  }
+
+  function findSessionForCard(card, cardIdx) {
+    var stateObj = (typeof appState !== "undefined" && appState) ? appState : null;
+    var arrays = collectAllSessionArrays(stateObj);
+    var cardText = (card && card.textContent) || "";
+    for (var a = 0; a < arrays.length; a++) {
+      var arr = arrays[a];
+      for (var i = 0; i < arr.length; i++) {
+        var item = arr[i];
+        if (!item) continue;
+        if (item.startedAt) {
+          var fmtStart = typeof formatExactDateTime === "function" ? formatExactDateTime(item.startedAt) : "";
+          if (fmtStart && cardText.indexOf(fmtStart) !== -1) {
+            if (!item.userName || cardText.indexOf(item.userName) !== -1) return item;
+          }
         }
       }
+    }
+    if (arrays.length > 0 && arrays[0][cardIdx]) return arrays[0][cardIdx];
+    return null;
+  }
+
+  window.openJobTimestampEditorForCard = function(card, cardIdx) {
+    try {
+      var target = findSessionForCard(card, cardIdx);
       if (!target) return;
 
       var existingModal = document.getElementById("waynmar-job-ts-modal");
@@ -8335,12 +8359,12 @@ setTimeout(function(){
 
       var modal = document.createElement("div");
       modal.id = "waynmar-job-ts-modal";
-      modal.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.75);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;";
+      modal.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.78);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
       modal.innerHTML =
         '<div style="background:#FFFFFF;color:#0D1014;border:2px solid #0D1014;max-width:420px;width:100%;padding:14px;font-family:sans-serif;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
             '<strong style="font-size:13px;">EDIT JOB CLOCKING TIMESTAMPS</strong>' +
-            '<button type="button" id="w-ts-close" style="background:#0D1014;color:#FFFFFF;border:none;padding:4px 9px;font-weight:900;cursor:pointer;">X</button>' +
+            '<button type="button" id="w-ts-close" style="background:#0D1014;color:#FFFFFF;border:none;padding:5px 10px;font-weight:900;cursor:pointer;">X</button>' +
           '</div>' +
           '<div style="margin-bottom:8px;">' +
             '<label style="display:block;font-size:10px;font-weight:800;margin-bottom:3px;">CLOCK ON (START)</label>' +
@@ -8389,10 +8413,11 @@ setTimeout(function(){
       eInp.addEventListener("change", recalcPreview);
       lInp.addEventListener("input", recalcPreview);
 
-      function closeModal() { modal.remove(); }
-      document.getElementById("w-ts-close").onclick = closeModal;
-      document.getElementById("w-ts-cancel").onclick = closeModal;
-      document.getElementById("w-ts-save").onclick = function() {
+      function closeModal() { if (modal && modal.parentNode) modal.parentNode.removeChild(modal); }
+      document.getElementById("w-ts-close").addEventListener("click", function(ev) { ev.stopPropagation(); closeModal(); }, true);
+      document.getElementById("w-ts-cancel").addEventListener("click", function(ev) { ev.stopPropagation(); closeModal(); }, true);
+      document.getElementById("w-ts-save").addEventListener("click", function(ev) {
+        ev.stopPropagation();
         var nextStart = fromLocalInputVal(sInp.value, target.startedAt);
         var nextBreak = Math.max(0, parseFloat(lInp.value) || 0);
         target.startedAt = nextStart;
@@ -8413,7 +8438,7 @@ setTimeout(function(){
         if (typeof saveAppState === "function") saveAppState();
         if (typeof renderCurrentTab === "function") renderCurrentTab();
         closeModal();
-      };
+      }, true);
     } catch (_) {}
   };
 
@@ -8431,17 +8456,17 @@ setTimeout(function(){
             btn.type = "button";
             btn.className = "w-ts-edit-btn";
             btn.textContent = "EDIT TIMES";
-            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:4px 8px;font-size:10px;font-weight:900;cursor:pointer;";
-            (function(idx) {
-              btn.onclick = function(ev) {
+            btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:20;";
+            (function(cardRef, idx) {
+              var handler = function(ev) {
+                ev.preventDefault();
                 ev.stopPropagation();
-                var stateObj = (typeof appState !== "undefined" && appState) ? appState : null;
-                var list = (stateObj && (stateObj.jobSessions || stateObj.sessions || stateObj.clockSessions)) || [];
-                var item = list[idx];
-                var key = item ? (item.id || item.sessionId || (String(item.startedAt || "") + "_" + idx)) : String(idx);
-                window.openJobTimestampEditor(key);
+                ev.stopImmediatePropagation();
+                window.openJobTimestampEditorForCard(cardRef, idx);
               };
-            })(c);
+              btn.addEventListener("pointerdown", handler, true);
+              btn.addEventListener("click", handler, true);
+            })(card, c);
             card.appendChild(btn);
           }
         }
