@@ -2479,29 +2479,24 @@
             (sessions.length === 0
               ? '<div class="ind-subcard" style="padding:10px;font-size:13px;color:#64748B;">No sessions recorded yet.</div>'
               : '<div style="display:flex;flex-direction:column;gap:10px;">' + sessions.map(function (s, idx) {
-                  var startIso = window.waynmarToDtLocal ? window.waynmarToDtLocal(s.startedAt) : '';
-                  var endIso = (!s.isLive && s.endedAt && window.waynmarToDtLocal) ? window.waynmarToDtLocal(s.endedAt) : '';
+                  var startHhMm = window.waynmarToHhMm ? window.waynmarToHhMm(s.startedAt) : '07:00';
+                  var endHhMm = (!s.isLive && s.endedAt && window.waynmarToHhMm) ? window.waynmarToHhMm(s.endedAt) : '';
                   var rowKey = esc(String(s.id || ('idx_' + idx)));
-                  return '<div class="ind-subcard w-ts-inline-card" data-seg-id="' + rowKey + '" data-seg-started="' + esc(String(s.startedAt || '')) + '" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
+                  return '<div class="ind-subcard w-ts-inline-card" data-seg-id="' + rowKey + '" data-seg-started="' + esc(String(s.startedAt || '')) + '" data-seg-ended="' + esc(String(s.endedAt || '')) + '" data-seg-user="' + esc(String(s.userName || '')) + '" data-seg-userid="' + esc(String(s.userId || '')) + '" data-seg-live="' + (s.isLive ? '1' : '0') + '" style="padding:10px 12px;border-left:4px solid ' + (s.isLive ? '#FFCD11' : '#0099B8') + ';">' +
                     '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
                       '<div><strong style="font-size:15px;">' + esc(s.userName) + '</strong><div style="font-size:13px;color:#00738A;font-weight:700;">Machine: ' + esc(s.machineName) + '</div></div>' +
                       '<div style="text-align:right;">' +
-                        (s.isLive ? '<span class="badge-chip" style="background:#0099B8;color:#FFFFFF;">ACTIVE ON SITE</span>' : '<span class="badge-chip w-ts-net-badge" style="background:#0D1014;color:#FFCD11;">' + Number(s.netHours || 0).toFixed(2) + ' NET HRS</span>') +
+                        (s.isLive ? '<span class="badge-chip" style="background:#0099B8;color:#FFFFFF;">ACTIVE ON SITE</span>' : '<span class="badge-chip" style="background:#0D1014;color:#FFCD11;">RECORDED</span>') +
                       '</div>' +
                     '</div>' +
-                    '<div class="font-mono" style="margin-top:8px;padding-top:8px;border-top:1px dashed #CBD5E1;display:grid;grid-template-columns:1fr;gap:7px;font-size:11px;">' +
-                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK ON</label>' +
-                        '<input type="datetime-local" class="ind-input font-mono w-ts-in-start" value="' + esc(startIso) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
+                    '<div class="font-mono" style="margin-top:8px;padding-top:8px;border-top:1px dashed #CBD5E1;display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;font-size:11px;">' +
+                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK ON (HH:MM)</label>' +
+                        '<input type="time" class="ind-input font-mono w-ts-in-start" value="' + esc(startHhMm) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
                       '</div>' +
-                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK OFF' + (s.isLive ? ' (LEAVE BLANK WHILE LIVE)' : '') + '</label>' +
-                        '<input type="datetime-local" class="ind-input font-mono w-ts-in-end" value="' + esc(endIso) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
+                      '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">CLOCK OFF (HH:MM)</label>' +
+                        '<input type="time" class="ind-input font-mono w-ts-in-end" value="' + esc(endHhMm) + '" style="width:100%;padding:7px 8px;font-size:12px;" />' +
                       '</div>' +
-                      '<div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">' +
-                        '<div><label style="display:block;color:#475569;font-weight:700;margin-bottom:2px;">NET HRS</label>' +
-                          '<input type="text" readonly class="ind-input font-mono w-ts-in-net" value="' + Number(s.netHours || 0).toFixed(2) + '" style="width:100%;padding:7px 8px;font-size:12px;background:#F1F5F9;font-weight:800;" />' +
-                        '</div>' +
-                        '<button type="button" data-action="save-job-session-ts" data-seg-id="' + rowKey + '" class="ind-btn" style="padding:8px 14px;background:#FFCD11;color:#0D1014;font-size:11px;font-weight:900;">SAVE</button>' +
-                      '</div>' +
+                      '<button type="button" data-action="save-job-session-ts" data-seg-id="' + rowKey + '" class="ind-btn" style="padding:8px 14px;background:#FFCD11;color:#0D1014;font-size:11px;font-weight:900;">SAVE</button>' +
                     '</div>' +
                   '</div>';
                 }).join('') + '</div>') +
@@ -8246,100 +8241,185 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarInlineTsNoLunch) return;
-  window.__waynmarInlineTsNoLunch = true;
+  if (window.__waynmarHhMmPayrollGuard) return;
+  window.__waynmarHhMmPayrollGuard = true;
 
-  window.waynmarToDtLocal = function(ts) {
-    if (!ts) return "";
+  window.waynmarToHhMm = function(ts) {
+    if (ts === null || ts === undefined || ts === "") return "07:00";
     var d = new Date(typeof ts === "number" ? ts : Date.parse(ts));
-    if (isNaN(d.getTime())) return "";
+    if (isNaN(d.getTime())) return "07:00";
     var p = function(n) { return n < 10 ? "0" + n : String(n); };
-    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+    return p(d.getHours()) + ":" + p(d.getMinutes());
   };
 
-  function parseDtLocal(val, fallback) {
-    if (!val) return fallback || null;
-    var ms = Date.parse(val);
-    return isNaN(ms) ? (fallback || null) : ms;
+  function parseHhMmToMins(str) {
+    if (!str) return null;
+    var m = String(str).trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
   }
 
-  function recalcCard(card) {
-    if (!card) return;
-    var sIn = card.querySelector(".w-ts-in-start");
-    var eIn = card.querySelector(".w-ts-in-end");
-    var nIn = card.querySelector(".w-ts-in-net");
-    var badge = card.querySelector(".w-ts-net-badge");
-    if (!sIn || !nIn) return;
-    var sMs = Date.parse(sIn.value);
-    var eMs = (eIn && eIn.value) ? Date.parse(eIn.value) : Date.now();
-    var hrs = (!isNaN(sMs) && !isNaN(eMs) && eMs >= sMs)
-      ? (((eMs - sMs) / 3600000)).toFixed(2)
-      : "0.00";
-    nIn.value = hrs;
-    if (badge) badge.textContent = hrs + " NET HRS";
+  function applyHhMmToBaseDate(baseTs, hhmmStr) {
+    var mins = parseHhMmToMins(hhmmStr);
+    if (mins === null) return null;
+    var d = new Date(typeof baseTs === "number" ? baseTs : (baseTs ? Date.parse(baseTs) : Date.now()));
+    if (isNaN(d.getTime())) d = new Date();
+    d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    return d.getTime();
   }
 
-  function saveCardTimestamps(card) {
+  function getPayrollDayBoundsMins(baseMs, userId, userName) {
+    var defStart = 7 * 60;      // 07:00
+    var defEnd = 15 * 60 + 30; // 15:30
+    if (typeof state === "undefined" || !state || !Array.isArray(state.shiftLogs)) {
+      return { startMins: defStart, endMins: defEnd };
+    }
+    var d = new Date(baseMs);
+    var pad = function(n) { return n < 10 ? "0" + n : String(n); };
+    var dayKey = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    var match = state.shiftLogs.find(function(sl) {
+      if (!sl) return false;
+      var sameUser = (userId && sl.userId === userId) || (userName && sl.userName === userName);
+      if (!sameUser) return false;
+      if (sl.date === dayKey) return true;
+      var slMs = sl.clockInAt ? (typeof sl.clockInAt === "number" ? sl.clockInAt : Date.parse(sl.clockInAt)) : NaN;
+      if (!isNaN(slMs)) {
+        var sd = new Date(slMs);
+        var sKey = sd.getFullYear() + "-" + pad(sd.getMonth() + 1) + "-" + pad(sd.getDate());
+        return sKey === dayKey;
+      }
+      return false;
+    });
+    if (!match) return { startMins: defStart, endMins: defEnd };
+    var sM = parseHhMmToMins(match.startTime);
+    var eM = parseHhMmToMins(match.endTime);
+    if (sM === null && match.clockInAt) sM = parseHhMmToMins(window.waynmarToHhMm(match.clockInAt));
+    if (eM === null && match.clockOutAt) eM = parseHhMmToMins(window.waynmarToHhMm(match.clockOutAt));
+    return {
+      startMins: sM !== null ? sM : defStart,
+      endMins: eM !== null ? eM : defEnd
+    };
+  }
+
+  function fmtMins(m) {
+    var p = function(n) { return n < 10 ? "0" + n : String(n); };
+    return p(Math.floor(m / 60)) + ":" + p(m % 60);
+  }
+
+  function hasOverlapForPerson(currentId, userId, userName, newStartMs, newEndMs) {
+    if (typeof state === "undefined" || !state || !Array.isArray(state.jobSessionLogs)) return false;
+    for (var i = 0; i < state.jobSessionLogs.length; i++) {
+      var other = state.jobSessionLogs[i];
+      if (!other || (currentId && String(other.id) === String(currentId))) continue;
+      var samePerson = (userId && other.userId === userId) || (userName && other.userName === userName);
+      if (!samePerson) continue;
+      var oStart = typeof other.startedAt === "number" ? other.startedAt : Date.parse(other.startedAt);
+      if (isNaN(oStart)) continue;
+      var oEnd = other.endedAt ? (typeof other.endedAt === "number" ? other.endedAt : Date.parse(other.endedAt)) : Date.now();
+      if (isNaN(oEnd) || oEnd < oStart) oEnd = oStart;
+      if (newStartMs < oEnd && newEndMs > oStart) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function persistStateNow() {
+    try { if (typeof saveState === "function") saveState(); } catch (_) {}
+    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
+    try {
+      if (typeof state !== "undefined" && state && typeof STORAGE_KEY !== "undefined") {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
+    } catch (_) {}
+  }
+
+  function saveInlineCardTimes(card) {
     if (!card || typeof state === "undefined" || !state) return;
+    if (!Array.isArray(state.jobSessionLogs)) state.jobSessionLogs = [];
+
     var segId = card.getAttribute("data-seg-id") || "";
     var origStart = card.getAttribute("data-seg-started") || "";
+    var origEnd = card.getAttribute("data-seg-ended") || "";
+    var userId = card.getAttribute("data-seg-userid") || "";
+    var userName = card.getAttribute("data-seg-user") || "";
+    var isLiveCard = card.getAttribute("data-seg-live") === "1";
+
     var sIn = card.querySelector(".w-ts-in-start");
     var eIn = card.querySelector(".w-ts-in-end");
-
-    var rec = null;
-    var kind = "seg";
-    if (Array.isArray(state.jobSessionLogs)) {
-      rec = state.jobSessionLogs.find(function(x) { return x && String(x.id) === segId; }) ||
-            state.jobSessionLogs.find(function(x) { return x && (!openJobHubId || x.jobId === openJobHubId) && String(x.startedAt) === origStart; });
-    }
-    if (!rec && Array.isArray(state.shiftLogs)) {
-      rec = state.shiftLogs.find(function(x) { return x && String(x.id) === segId; });
-      if (rec) kind = "shift";
-    }
-    if (!rec) {
-      if (typeof toast === "function") toast("Could not locate session record", "err");
+    var sMins = parseHhMmToMins(sIn && sIn.value);
+    if (sMins === null) {
+      if (typeof toast === "function") toast("Enter valid CLOCK ON time (HH:MM)", "err");
       return;
     }
 
-    var prevStart = kind === "shift" ? rec.clockInAt : rec.startedAt;
-    var prevEnd = kind === "shift" ? rec.clockOutAt : rec.endedAt;
-    var nextStart = parseDtLocal(sIn && sIn.value, prevStart);
-    var nextEnd = (eIn && eIn.value) ? parseDtLocal(eIn.value, prevEnd) : prevEnd;
+    var hasEndVal = !!(eIn && String(eIn.value || "").trim() !== "");
+    var eMins = hasEndVal ? parseHhMmToMins(eIn.value) : null;
+    if (hasEndVal && eMins === null) {
+      if (typeof toast === "function") toast("Enter valid CLOCK OFF time (HH:MM)", "err");
+      return;
+    }
+    if (hasEndVal && eMins < sMins) {
+      if (typeof toast === "function") toast("CLOCK OFF must be at or after CLOCK ON", "err");
+      return;
+    }
 
-    if (kind === "shift") {
-      rec.clockInAt = nextStart;
-      if (eIn && eIn.value) rec.clockOutAt = nextEnd;
+    var baseTs = origStart ? (isNaN(Number(origStart)) ? Date.parse(origStart) : Number(origStart)) : Date.now();
+    if (isNaN(baseTs)) baseTs = Date.now();
+
+    var bounds = getPayrollDayBoundsMins(baseTs, userId, userName);
+    if (sMins < bounds.startMins || sMins > bounds.endMins || (hasEndVal && (eMins < bounds.startMins || eMins > bounds.endMins))) {
+      var msg = "Outside payroll window (" + fmtMins(bounds.startMins) + " - " + fmtMins(bounds.endMins) + ")";
+      if (typeof toast === "function") toast(msg, "err");
+      return;
+    }
+
+    var nextStartMs = applyHhMmToBaseDate(baseTs, sIn.value);
+    var nextEndMs = hasEndVal ? applyHhMmToBaseDate(baseTs, eIn.value) : null;
+    var checkEndMs = nextEndMs !== null ? nextEndMs : (origEnd ? (isNaN(Number(origEnd)) ? Date.parse(origEnd) : Number(origEnd)) : (isLiveCard ? Date.now() : nextStartMs));
+    if (isNaN(checkEndMs)) checkEndMs = nextStartMs;
+
+    if (hasOverlapForPerson(segId, userId, userName, nextStartMs, checkEndMs)) {
+      if (typeof toast === "function") toast("Overlaps another timestamp for " + (userName || "this person"), "err");
+      return;
+    }
+
+    var rec = state.jobSessionLogs.find(function(x) { return x && String(x.id) === segId; }) ||
+              state.jobSessionLogs.find(function(x) { return x && (!openJobHubId || x.jobId === openJobHubId) && String(x.startedAt) === origStart; });
+
+    if (!rec) {
+      rec = {
+        id: segId || ("jseg_" + Date.now()),
+        jobId: (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "",
+        userId: userId,
+        userName: userName,
+        machineId: "",
+        machineName: (card.textContent || "").indexOf("No Vehicle") !== -1 ? "No Vehicle (On Foot / Ground)" : "Unassigned",
+        startedAt: nextStartMs,
+        endedAt: nextEndMs,
+        breakMinutes: 0,
+        netHours: 0
+      };
+      state.jobSessionLogs.push(rec);
     } else {
-      rec.startedAt = nextStart;
-      if (eIn && eIn.value) rec.endedAt = nextEnd;
+      rec.startedAt = nextStartMs;
+      if (hasEndVal) rec.endedAt = nextEndMs;
     }
 
-    if (nextStart && nextEnd && nextEnd >= nextStart) {
-      rec.netHours = Number(((nextEnd - nextStart) / 3600000).toFixed(2));
+    if (rec.startedAt && rec.endedAt) {
+      var bMin = Number(rec.breakMinutes || 0);
+      rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
     }
 
-    if (typeof saveState === "function") saveState();
-    else if (typeof saveAppState === "function") saveAppState();
-    if (typeof toast === "function") toast("Timestamps updated");
+    persistStateNow();
+    if (typeof toast === "function") toast("Times saved");
     if (typeof renderCurrentTab === "function") renderCurrentTab();
     if (typeof openJobHubModal === "function" && typeof openJobHubId === "string" && openJobHubId) {
-      openJobHubModal(openJobHubId, "sessions");
+      setTimeout(function() { openJobHubModal(openJobHubId, "sessions"); }, 30);
     }
   }
-
-  document.addEventListener("input", function(ev) {
-    var t = ev && ev.target;
-    if (t && t.closest && (t.classList.contains("w-ts-in-start") || t.classList.contains("w-ts-in-end"))) {
-      recalcCard(t.closest(".w-ts-inline-card"));
-    }
-  }, true);
-
-  document.addEventListener("change", function(ev) {
-    var t = ev && ev.target;
-    if (t && t.closest && (t.classList.contains("w-ts-in-start") || t.classList.contains("w-ts-in-end"))) {
-      recalcCard(t.closest(".w-ts-inline-card"));
-    }
-  }, true);
 
   document.addEventListener("click", function(ev) {
     var t = ev && ev.target;
@@ -8347,11 +8427,11 @@ setTimeout(function(){
     if (saveBtn) {
       ev.preventDefault();
       ev.stopPropagation();
-      saveCardTimestamps(saveBtn.closest(".w-ts-inline-card"));
+      ev.stopImmediatePropagation();
+      saveInlineCardTimes(saveBtn.closest(".w-ts-inline-card"));
     }
   }, true);
 
-  // Camera runtime permission + constraint fallback
   if (typeof window.launchRearCameraStream === "function") {
     var origCam = window.launchRearCameraStream;
     window.launchRearCameraStream = function() {
