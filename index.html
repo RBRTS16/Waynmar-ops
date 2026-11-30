@@ -8572,8 +8572,14 @@ setTimeout(function(){
 <!-- WAYNMAR_308_RECYCLED_QR_START -->
 <script id="waynmar-308-recycled-qr-js">
 (function() {
-  if (window.__waynmar308RecycledQr) return;
-  window.__waynmar308RecycledQr = true;
+  if (window.__waynmar308RecycledQrBound) return;
+  window.__waynmar308RecycledQrBound = true;
+
+  var TARGET_URLS = [
+    "https://www.dropbox.com/scl/fo/g639htly7ab6zdmou14hx/h?rlkey=qbti0qb1ssp3gd5rs7alwjkzm&dl=0",
+    "https://www.dropbox.com/scl/fo/g639htly7ab6zdmou14hx/h?rlkey=qbti0qb1ssp3gd5rs7alwjkzm&dl=1",
+    "g639htly7ab6zdmou14hx"
+  ];
 
   function is308Excavator(m) {
     if (!m) return false;
@@ -8582,28 +8588,29 @@ setTimeout(function(){
     return fn === 'GW804013' || md.indexOf('308-07CR') !== -1 || md.indexOf('308') !== -1;
   }
 
-  function ensure308AliasSlot() {
+  function bind308Urls() {
     var st = (typeof window.__waynmarGetState === 'function' && window.__waynmarGetState()) || (typeof state !== 'undefined' ? state : null);
-    if (!st || !Array.isArray(st.machines)) return null;
+    if (!st || !Array.isArray(st.machines)) return false;
     var target = st.machines.find(is308Excavator);
-    if (!target) return null;
+    if (!target) return false;
     if (!Array.isArray(target.recycledQrCodes)) target.recycledQrCodes = [];
-    return target;
+    var changed = false;
+    TARGET_URLS.forEach(function(u) {
+      var exists = target.recycledQrCodes.some(function(x) { return String(x || '').trim().toLowerCase() === u.toLowerCase(); });
+      if (!exists) {
+        target.recycledQrCodes.push(u);
+        changed = true;
+      }
+    });
+    if (changed) {
+      if (typeof window.__waynmarSaveState === 'function') window.__waynmarSaveState();
+      else if (typeof saveAppState === 'function') saveAppState();
+    }
+    return true;
   }
 
-  window.waynmarBind308RecycledQr = function(qrValue) {
-    var clean = String(qrValue || '').trim();
-    if (!clean) return false;
-    var target = ensure308AliasSlot();
-    if (!target) return false;
-    var exists = target.recycledQrCodes.some(function(x) { return String(x || '').trim().toLowerCase() === clean.toLowerCase(); });
-    if (!exists) target.recycledQrCodes.push(clean);
-    if (typeof window.__waynmarSaveState === 'function') window.__waynmarSaveState();
-    else if (typeof saveAppState === 'function') saveAppState();
-    return true;
-  };
-
-  setTimeout(ensure308AliasSlot, 120);
+  setTimeout(bind308Urls, 150);
+  setTimeout(bind308Urls, 800);
 })();
 </script>
 <!-- WAYNMAR_308_RECYCLED_QR_END -->
