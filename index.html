@@ -7435,7 +7435,8 @@ setTimeout(function(){
       }
       var act = String(el.getAttribute("data-action") || "").toLowerCase();
       var txt = String(el.textContent || "").toUpperCase();
-      var isMachineClockOff = (act.indexOf("clock-off") !== -1 || act.indexOf("log-off") !== -1 || act.indexOf("end-machine") !== -1 || txt.indexOf("CLOCK OFF") !== -1 || txt.indexOf("LOG OFF") !== -1) && act.indexOf("shift") === -1;
+      var inTimestampsModal = !!(el.closest && (el.closest("#modal-backdrop") || el.closest("#modal-body")));
+      var isMachineClockOff = !inTimestampsModal && (act.indexOf("clock-off") !== -1 || act.indexOf("log-off") !== -1 || act.indexOf("end-machine") !== -1 || txt === "CLOCK OFF" || txt === "LOG OFF" || txt.indexOf("CLOCK OFF NOW") !== -1) && act.indexOf("shift") === -1;
       if (isMachineClockOff) {
         var m = findMachineForClockOffEl(el);
         if (m && isNonTelematicsMachine(m)) {
@@ -8233,8 +8234,8 @@ setTimeout(function(){
 <!-- WAYNMAR_CAM_JOB_TS_START -->
 <script id="waynmar-cam-job-ts-js">
 (function() {
-  if (window.__waynmarStateJobTsV3) return;
-  window.__waynmarStateJobTsV3 = true;
+  if (window.__waynmarCamAndJobTsV4) return;
+  window.__waynmarCamAndJobTsV4 = true;
 
   function requestNativeCameraPermIfNeeded() {
     try {
@@ -8302,10 +8303,10 @@ setTimeout(function(){
   }
 
   function findMatchingSegment(card, cardIdx) {
-    var stObj = (typeof state !== "undefined" && state) ? state : ((typeof appState !== "undefined" && appState) ? appState : null);
+    var stObj = (typeof state !== "undefined" && state) ? state : null;
     if (!stObj) return null;
-    var logs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
     var jobId = (typeof openJobHubId === "string" && openJobHubId) ? openJobHubId : "";
+    var logs = Array.isArray(stObj.jobSessionLogs) ? stObj.jobSessionLogs : [];
     var jobSegs = jobId ? logs.filter(function(s) { return s && s.jobId === jobId; }) : logs.slice();
     var cardText = (card && card.textContent) || "";
 
@@ -8318,7 +8319,7 @@ setTimeout(function(){
       }
     }
     if (jobSegs[cardIdx]) return jobSegs[cardIdx];
-    return null;
+    return logs[cardIdx] || null;
   }
 
   window.openJobSegmentEditor = function(card, cardIdx) {
@@ -8335,7 +8336,7 @@ setTimeout(function(){
 
       var wrap = document.createElement("div");
       wrap.id = "waynmar-job-seg-editor";
-      wrap.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.8);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
+      wrap.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.82);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:12px;";
       wrap.innerHTML =
         '<div style="background:#FFFFFF;color:#0D1014;border:2px solid #0D1014;max-width:420px;width:100%;padding:14px;font-family:sans-serif;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
@@ -8435,16 +8436,8 @@ setTimeout(function(){
             btn.type = "button";
             btn.className = "w-seg-edit-btn";
             btn.textContent = "EDIT TIMES";
+            btn.setAttribute("data-seg-idx", String(c));
             btn.style.cssText = "margin-top:6px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;padding:5px 10px;font-size:10px;font-weight:900;cursor:pointer;position:relative;z-index:30;";
-            (function(cardRef, idx) {
-              var onTap = function(ev) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                ev.stopImmediatePropagation();
-                window.openJobSegmentEditor(cardRef, idx);
-              };
-              btn.addEventListener("click", onTap, true);
-            })(card, c);
             card.appendChild(btn);
           }
         }
@@ -8452,7 +8445,21 @@ setTimeout(function(){
     } catch (_) {}
   }
 
-  document.addEventListener("click", function() { setTimeout(attachEditButtons, 90); }, true);
+  document.addEventListener("click", function(ev) {
+    var t = ev && ev.target;
+    var editBtn = (t && typeof t.closest === "function") ? t.closest(".w-seg-edit-btn") : null;
+    if (editBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      var card = editBtn.closest(".ind-subcard") || editBtn.parentElement;
+      var idx = parseInt(editBtn.getAttribute("data-seg-idx") || "0", 10) || 0;
+      window.openJobSegmentEditor(card, idx);
+      return;
+    }
+    setTimeout(attachEditButtons, 90);
+  }, true);
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function() { setTimeout(attachEditButtons, 160); }, { once: true });
   } else {
