@@ -7773,11 +7773,13 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_BETA_108_DEV_START -->
-<script id="waynmar-beta-108-dev-js">
+
+
+<!-- WAYNMAR_BETA_108_SINGLE_START -->
+<script id="waynmar-beta-108-single-js">
 (function() {
-  if (window.__waynmarBeta108Dev) return;
-  window.__waynmarBeta108Dev = true;
+  if (window.__waynmarBeta108Single) return;
+  window.__waynmarBeta108Single = true;
   var CFG = {"versionCode":10,"versionLabel":"1.08","channel":"beta","pushLiveOnOpen":false,"dbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/latest.json","betaDbUrl":"https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app/releases/beta.json","otaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/index.html","betaHtmlUrl":"https://raw.githubusercontent.com/RBRTS16/Waynmar-ops/main/beta-index.html","defaultApkUrl":"https://RBRTS16.github.io/Waynmar-ops/waynmar-ops.apk"};
   var VER_TEXT = "v1.08 beta (Build 10)";
   var apkUrl = CFG.defaultApkUrl;
@@ -7817,52 +7819,51 @@ setTimeout(function(){
     return false;
   }
 
-  function applyBetaLoad(statusEl) {
-    if (statusEl) statusEl.textContent = "Checking /releases/beta.json...";
+  function reloadBetaBundle(statusEl) {
+    if (statusEl) statusEl.textContent = "Fetching 1.08 beta...";
     fetch(CFG.betaDbUrl + "?t=" + Date.now(), { cache: "no-store" })
       .then(function(r) { return r.ok ? r.json() : null; })
       .then(function(meta) {
-        if (!meta || !meta.betaHtmlUrl) {
-          if (statusEl) statusEl.textContent = "No beta manifest found.";
-          return null;
-        }
-        if (statusEl) statusEl.textContent = "Fetching " + (meta.versionName || "1.08 beta") + "...";
-        return fetch(String(meta.betaHtmlUrl) + "?t=" + Date.now(), { cache: "no-store" }).then(function(res) {
-          return res.ok ? { meta: meta, html: res.text() } : null;
+        var targetUrl = (meta && meta.betaHtmlUrl) ? String(meta.betaHtmlUrl) : CFG.betaHtmlUrl;
+        return fetch(targetUrl + "?t=" + Date.now(), { cache: "no-store" }).then(function(res) {
+          return res.ok ? res.text() : null;
         });
       })
-      .then(function(pkg) {
-        if (!pkg) return;
-        pkg.html.then(function(htmlStr) {
-          if (!htmlStr || htmlStr.length < 500) return;
-          try {
-            localStorage.setItem("waynmar_ota_code_v1", String(pkg.meta.versionCode || 10));
-            localStorage.setItem("waynmar_ota_ver_v1", String(pkg.meta.versionName || "1.08 beta"));
-          } catch (_) {}
-          if (statusEl) statusEl.textContent = "Beta bundle ready: " + (pkg.meta.versionName || "1.08 beta");
-          document.open();
-          document.write(htmlStr);
-          document.close();
-        });
+      .then(function(htmlStr) {
+        if (!htmlStr || htmlStr.length < 500) {
+          if (statusEl) statusEl.textContent = "Beta bundle unavailable.";
+          return;
+        }
+        try {
+          localStorage.setItem("waynmar_ota_code_v1", "10");
+          localStorage.setItem("waynmar_ota_ver_v1", "1.08 beta");
+        } catch (_) {}
+        document.open();
+        document.write(htmlStr);
+        document.close();
       })
       .catch(function() {
-        if (statusEl) statusEl.textContent = "Beta fetch failed.";
+        if (statusEl) statusEl.textContent = "Beta refresh failed.";
       });
   }
 
-  function syncVersionAndControls() {
+  function cleanupDuplicatesAndSyncUi() {
     try {
       if (!document.body) return;
       window.WAYNMAR_APP_VERSION = "1.08 beta";
       window.WAYNMAR_BUILD_CODE = 10;
+
+      ["waynmar-dev-beta-panel-108", "waynmar-dev-beta-updater", "waynmar-ver-pin-107", "waynmar-ver-pin-107-stable", "waynmar-ver-badge-107"].forEach(function(id) {
+        var stale = document.getElementById(id);
+        if (stale) stale.remove();
+      });
+
       var nativeApp = isNativeApk();
       var webApp = isBrowserWeb();
-      var devUser = isDevSession();
-
       var btns = document.querySelectorAll("button, a");
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
-        if (!b) continue;
+        if (!b || b.id === "waynmar-beta-108-reload-btn") continue;
         var txt = (b.textContent || "").replace(/\s+/g, " ").trim();
         if (nativeApp && (/^SYNC\s*QR$/i.test(txt) || /^DOWNLOAD\s+LATEST\s+STABLE$/i.test(txt))) {
           b.style.setProperty("display", "none", "important");
@@ -7884,25 +7885,25 @@ setTimeout(function(){
 
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var existingPanel = document.getElementById("waynmar-dev-beta-panel-108");
-      if (inOps && devUser) {
-        if (!existingPanel) {
-          existingPanel = document.createElement("div");
-          existingPanel.id = "waynmar-dev-beta-panel-108";
-          existingPanel.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #F59E0B;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
-          existingPanel.innerHTML =
+      var card = document.getElementById("waynmar-beta-108-single-card");
+      if (inOps && isDevSession()) {
+        if (!card) {
+          card = document.createElement("div");
+          card.id = "waynmar-beta-108-single-card";
+          card.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #22C55E;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+          card.innerHTML =
             '<div>' +
             '<div style="font-size:11px;font-weight:900;color:#22C55E;">VERSION: ' + VER_TEXT + '</div>' +
-            '<div id="waynmar-beta-status-108" style="font-size:10px;color:#CBD5E1;margin-top:2px;">Dev beta channel: 1.08 beta</div>' +
+            '<div id="waynmar-beta-108-status" style="font-size:10px;color:#CBD5E1;margin-top:2px;">Active beta channel: 1.08 beta</div>' +
             '</div>' +
-            '<button type="button" id="waynmar-pull-beta-108-btn" style="background:#F59E0B;color:#0D1014;border:none;border-radius:2px;padding:7px 11px;font-size:10px;font-weight:900;cursor:pointer;">LOAD BETA 1.08</button>';
-          tab.insertBefore(existingPanel, tab.firstChild);
+            '<button type="button" id="waynmar-beta-108-reload-btn" style="background:#F59E0B;color:#0D1014;border:none;border-radius:2px;padding:7px 11px;font-size:10px;font-weight:900;cursor:pointer;">RELOAD BETA 1.08</button>';
+          tab.insertBefore(card, tab.firstChild);
+          var reloadBtn = document.getElementById("waynmar-beta-108-reload-btn");
+          var statusNode = document.getElementById("waynmar-beta-108-status");
+          if (reloadBtn) reloadBtn.onclick = function() { reloadBetaBundle(statusNode); };
         }
-        var pullBtn = document.getElementById("waynmar-pull-beta-108-btn");
-        var statusEl = document.getElementById("waynmar-beta-status-108");
-        if (pullBtn) pullBtn.onclick = function() { applyBetaLoad(statusEl); };
-      } else if (existingPanel) {
-        existingPanel.remove();
+      } else if (card) {
+        card.remove();
       }
     } catch (_) {}
   }
@@ -7912,11 +7913,10 @@ setTimeout(function(){
     .then(function(d) { if (d && d.apkUrl) apkUrl = String(d.apkUrl).trim(); })
     .catch(function() {});
 
-  syncVersionAndControls();
-  document.addEventListener("click", function() { setTimeout(syncVersionAndControls, 200); }, true);
-  setInterval(syncVersionAndControls, 1200);
+  setTimeout(cleanupDuplicatesAndSyncUi, 350);
+  document.addEventListener("click", function() { setTimeout(cleanupDuplicatesAndSyncUi, 220); }, true);
 })();
 </script>
-<!-- WAYNMAR_BETA_108_DEV_END -->
+<!-- WAYNMAR_BETA_108_SINGLE_END -->
 </body>
 </html>
