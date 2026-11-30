@@ -7761,11 +7761,12 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_STEP2_BETA_108_START -->
-<script id="waynmar-step2-beta-108-js">
+
+<!-- WAYNMAR_MOUNT_SAFE_BETA_108_START -->
+<script id="waynmar-mount-safe-beta-108-js">
 (function() {
-  if (window.__waynmarStep2Beta108) return;
-  window.__waynmarStep2Beta108 = true;
+  if (window.__waynmarMountSafeBeta108) return;
+  window.__waynmarMountSafeBeta108 = true;
   var VER_TEXT = "v1.08 beta (Build 10)";
   var uiTimer = null;
   function isNativeApk() {
@@ -7781,15 +7782,15 @@ setTimeout(function(){
       return /OPS_DEV|LEAD OPS/i.test(JSON.stringify(localStorage || {}));
     } catch (_) { return false; }
   }
-  function revertToStable() {
+  function revertStable() {
     try {
       localStorage.removeItem("waynmar_beta_enabled_v1");
-      localStorage.removeItem("waynmar_dev_beta_html_v1");
       localStorage.removeItem("waynmar_dev_beta_code_v1");
+      localStorage.removeItem("waynmar_dev_beta_html_v1");
     } catch (_) {}
     window.location.reload();
   }
-  function renderBetaOnce() {
+  function syncBetaUi() {
     try {
       if (!document.body) return;
       if (isNativeApk()) {
@@ -7803,34 +7804,34 @@ setTimeout(function(){
       }
       var tab = document.getElementById("tab-content");
       var inOps = !!(tab && (tab.querySelector("#fb-project-id") || /OPS\s*\/\s*DEV|SYSTEM\s+SETTINGS/i.test(tab.textContent || "")));
-      var bar = document.getElementById("waynmar-step2-beta-active-bar");
+      var bar = document.getElementById("waynmar-beta-108-mounted-bar");
       if (inOps && isDevAccount()) {
         if (!bar) {
           bar = document.createElement("div");
-          bar.id = "waynmar-step2-beta-active-bar";
+          bar.id = "waynmar-beta-108-mounted-bar";
           bar.style.cssText = "background:#0D1014;color:#F8FAFC;border:1.5px solid #F59E0B;border-radius:2px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
           bar.innerHTML =
             '<div>' +
             '<div style="font-size:11px;font-weight:900;color:#22C55E;">ACTIVE: ' + VER_TEXT + '</div>' +
-            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Beta 1.08 active for Dev account</div>' +
+            '<div style="font-size:10px;color:#CBD5E1;margin-top:2px;">Beta 1.08 channel active for Dev account</div>' +
             '</div>' +
-            '<button type="button" id="waynmar-step2-revert-btn" style="background:#334155;color:#F8FAFC;border:1px solid #64748B;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">REVERT 1.07 STABLE</button>';
+            '<button type="button" id="waynmar-beta-108-revert-btn" style="background:#334155;color:#F8FAFC;border:1px solid #64748B;border-radius:2px;padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;">REVERT 1.07 STABLE</button>';
           tab.insertBefore(bar, tab.firstChild);
-          var rev = document.getElementById("waynmar-step2-revert-btn");
-          if (rev) rev.onclick = revertToStable;
+          var rev = document.getElementById("waynmar-beta-108-revert-btn");
+          if (rev) rev.onclick = revertStable;
         }
       } else if (bar) {
         bar.remove();
       }
     } catch (_) {}
   }
-  function sched() { if (uiTimer) clearTimeout(uiTimer); uiTimer = setTimeout(renderBetaOnce, 150); }
+  function sched() { if (uiTimer) clearTimeout(uiTimer); uiTimer = setTimeout(syncBetaUi, 150); }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", sched, { once: true });
   } else { sched(); }
   document.addEventListener("click", sched, true);
 })();
 </script>
-<!-- WAYNMAR_STEP2_BETA_108_END -->
+<!-- WAYNMAR_MOUNT_SAFE_BETA_108_END -->
 </body>
 </html>
