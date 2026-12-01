@@ -9058,24 +9058,26 @@ setTimeout(function(){
 </script>
 <!-- WAYNMAR_DATA_GUARD_END -->
 
+
+
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_START -->
 <script id="waynmar-jobhub-rollups-ts-js">
 (function() {
-  if (window.__waynmarJobHubRollupsTsV2) return;
-  window.__waynmarJobHubRollupsTsV2 = true;
+  if (window.__waynmarJobHubRollupsTsFinal) return;
+  window.__waynmarJobHubRollupsTsFinal = true;
 
   function getSt() {
-    if (typeof window.__waynmarGetState === "function") {
+    if (typeof window.__waynmarGetState === 'function') {
       try { var s = window.__waynmarGetState(); if (s) return s; } catch (_) {}
     }
-    return (typeof state !== "undefined" && state) ? state : null;
+    return (typeof state !== 'undefined' && state) ? state : null;
   }
 
   function setSt(next) {
-    if (typeof window.__waynmarSetState === "function") {
+    if (typeof window.__waynmarSetState === 'function') {
       try { window.__waynmarSetState(next); } catch (_) {}
     }
-    if (typeof state !== "undefined") {
+    if (typeof state !== 'undefined') {
       try { state = next; } catch (_) {}
     }
   }
@@ -9084,93 +9086,125 @@ setTimeout(function(){
     if (!st) return;
     setSt(st);
     try {
-      if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
+      if (typeof STORAGE_KEY !== 'undefined' && STORAGE_KEY) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
       }
     } catch (_) {}
-    if (typeof window.__waynmarSaveState === "function") {
+    if (typeof window.__waynmarSaveState === 'function') {
       try { window.__waynmarSaveState(); } catch (_) {}
-    } else if (typeof saveAppState === "function") {
+    } else if (typeof saveAppState === 'function') {
       try { saveAppState(); } catch (_) {}
     }
     try {
-      if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
+      if (typeof pushStateToFirestore === 'function' && typeof hasFirebaseConfig === 'function' && hasFirebaseConfig()) {
         pushStateToFirestore().catch(function() {});
       }
     } catch (_) {}
   }
 
   function rerenderNow() {
-    if (typeof window.__waynmarRenderTab === "function") {
+    if (typeof window.__waynmarRenderTab === 'function') {
       try { window.__waynmarRenderTab(); } catch (_) {}
-    } else if (typeof renderCurrentTab === "function") {
+    } else if (typeof renderCurrentTab === 'function') {
       try { renderCurrentTab(); } catch (_) {}
     }
   }
 
   function escHtml(v) {
-    return String(v == null ? "" : v)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  function pad2(n) {
-    return n < 10 ? "0" + n : String(n);
-  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
   function toDateInput(ts) {
-    var d = ts ? new Date(typeof ts === "number" ? ts : Date.parse(ts)) : new Date();
+    var d = ts ? new Date(typeof ts === 'number' ? ts : Date.parse(ts)) : new Date();
     if (isNaN(d.getTime())) d = new Date();
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
   function toTimeInput(ts) {
-    if (!ts && ts !== 0) return "";
-    var d = new Date(typeof ts === "number" ? ts : Date.parse(ts));
-    if (isNaN(d.getTime())) return "";
-    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    if (!ts && ts !== 0) return '';
+    var d = new Date(typeof ts === 'number' ? ts : Date.parse(ts));
+    if (isNaN(d.getTime())) return '';
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function parseAnyTime(raw) {
+    if (!raw) return '';
+    var s = String(raw).trim();
+    var c1 = s.indexOf(':');
+    if (c1 === -1) return '';
+    var hPart = s.slice(0, c1).trim();
+    var rest = s.slice(c1 + 1).trim();
+    var mPart = rest.slice(0, 2);
+    var hh = parseInt(hPart, 10);
+    var mm = parseInt(mPart, 10);
+    if (isNaN(hh) || isNaN(mm) || mm < 0 || mm > 59) return '';
+    var lower = rest.toLowerCase();
+    if (lower.indexOf('pm') !== -1 && hh < 12) hh += 12;
+    if (lower.indexOf('am') !== -1 && hh === 12) hh = 0;
+    if (hh < 0 || hh > 23) return '';
+    return pad2(hh) + ':' + pad2(mm);
+  }
+
+  function parseAnyDate(raw, fallbackIso) {
+    if (!raw) return fallbackIso;
+    var s = String(raw).trim();
+    if (s.length === 10 && s.charAt(4) === '-' && s.charAt(7) === '-') return s;
+    var parts = s.split('/');
+    if (parts.length === 3) {
+      var dd = parseInt(parts[0], 10);
+      var mo = parseInt(parts[1], 10);
+      var yr = parseInt(parts[2], 10);
+      if (!isNaN(dd) && !isNaN(mo) && !isNaN(yr) && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) {
+        return yr + '-' + pad2(mo) + '-' + pad2(dd);
+      }
+    }
+    return fallbackIso;
   }
 
   function combineDateTimeMs(dateStr, timeStr, fallbackMs) {
-    var base = fallbackMs && !isNaN(Number(fallbackMs)) ? new Date(Number(fallbackMs)) : new Date();
+    var base = (fallbackMs && !isNaN(Number(fallbackMs))) ? new Date(Number(fallbackMs)) : new Date();
     if (isNaN(base.getTime())) base = new Date();
-    var y = base.getFullYear(), m = base.getMonth(), day = base.getDate();
-    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) {
-      var parts = String(dateStr).trim().split("-");
-      y = parseInt(parts[0], 10);
-      m = parseInt(parts[1], 10) - 1;
-      day = parseInt(parts[2], 10);
-    }
-    var hh = base.getHours(), mm = base.getMinutes();
-    if (timeStr && /^\d{1,2}:\d{2}$/.test(String(timeStr).trim())) {
-      var tParts = String(timeStr).trim().split(":");
-      hh = parseInt(tParts[0], 10);
-      mm = parseInt(tParts[1], 10);
+    var iso = parseAnyDate(dateStr, toDateInput(base.getTime()));
+    var dp = iso.split('-');
+    var y = parseInt(dp[0], 10);
+    var m = parseInt(dp[1], 10) - 1;
+    var day = parseInt(dp[2], 10);
+    var hh = base.getHours();
+    var mm = base.getMinutes();
+    var hhmm = parseAnyTime(timeStr);
+    if (hhmm) {
+      var tp = hhmm.split(':');
+      hh = parseInt(tp[0], 10);
+      mm = parseInt(tp[1], 10);
     }
     return new Date(y, m, day, hh, mm, 0, 0).getTime();
   }
 
   function findJobHubHostAndJob(st) {
     if (!st || !Array.isArray(st.jobs) || st.jobs.length === 0) return null;
-    var allTextNodes = Array.prototype.slice.call(document.querySelectorAll("div, section, article"));
-    for (var i = 0; i < allTextNodes.length; i++) {
-      var el = allTextNodes[i];
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('div, section, article'));
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
       if (!el || !el.textContent) continue;
-      if (el.textContent.indexOf("EDIT TIMESTAMPS (HH:MM)") !== -1 && el.children.length >= 2 && el.offsetHeight > 40) {
+      if (el.textContent.indexOf('EDIT TIMESTAMPS (HH:MM)') !== -1 && el.children.length >= 2 && el.offsetHeight > 40) {
+        var modalRoot = (el.closest ? el.closest('[role="dialog"], .modal-card, .ind-modal') : null) || document.body;
+        var rootTxt = (modalRoot && modalRoot.innerText) ? modalRoot.innerText.toUpperCase() : '';
         var matchedJob = null;
-        var modalRoot = el.closest('[role="dialog"], .modal-card, .ind-modal, body') || document.body;
-        var rootTxt = (modalRoot && modalRoot.innerText) ? modalRoot.innerText : "";
         for (var j = 0; j < st.jobs.length; j++) {
           var jb = st.jobs[j];
-          if (jb && jb.title && rootTxt.toUpperCase().indexOf(String(jb.title).toUpperCase()) !== -1) {
+          if (jb && jb.title && rootTxt.indexOf(String(jb.title).toUpperCase()) !== -1) {
             matchedJob = jb;
             break;
           }
         }
         if (!matchedJob) {
-          matchedJob = st.jobs.find(function(j) { return j && j.status === "active"; }) || st.jobs[0];
+          matchedJob = st.jobs.find(function(j) { return j && j.status === 'active'; }) || st.jobs[0];
         }
         return { host: el, job: matchedJob };
       }
@@ -9183,11 +9217,11 @@ setTimeout(function(){
     var opts = ['<option value="">Unassigned / No Vehicle</option>'];
     machines.forEach(function(m) {
       if (!m) return;
-      var lbl = (m.fleetNo ? m.fleetNo + " — " : "") + (m.model || m.make || m.id);
-      var sel = (selectedId && String(selectedId) === String(m.id)) ? ' selected="selected"' : "";
+      var lbl = (m.fleetNo ? m.fleetNo + ' — ' : '') + (m.model || m.make || m.id);
+      var sel = (selectedId && String(selectedId) === String(m.id)) ? ' selected="selected"' : '';
       opts.push('<option value="' + escHtml(m.id) + '"' + sel + '>' + escHtml(lbl) + '</option>');
     });
-    return opts.join("");
+    return opts.join('');
   }
 
   function buildUserOptionsHtml(st, selectedId) {
@@ -9195,11 +9229,140 @@ setTimeout(function(){
     var opts = [];
     users.forEach(function(u) {
       if (!u) return;
-      var sel = (selectedId && String(selectedId) === String(u.id)) ? ' selected="selected"' : "";
+      var sel = (selectedId && String(selectedId) === String(u.id)) ? ' selected="selected"' : '';
       opts.push('<option value="' + escHtml(u.id) + '"' + sel + '>' + escHtml(u.name || u.id) + '</option>');
     });
     if (opts.length === 0) opts.push('<option value="u_daniel">Daniel Roberts</option>');
-    return opts.join("");
+    return opts.join('');
+  }
+
+  function closeDeleteConfirmModal() {
+    var el = document.getElementById('waynmar-delete-confirm-overlay');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function openDeleteConfirmModal(detailText, onConfirm) {
+    closeDeleteConfirmModal();
+    var ov = document.createElement('div');
+    ov.id = 'waynmar-delete-confirm-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(13,16,20,0.85);display:flex;align-items:center;justify-content:center;padding:16px;';
+    var box = document.createElement('div');
+    box.style.cssText = 'width:100%;max-width:380px;background:#FFFFFF;color:#0F172A;border:3px solid #DC2626;border-radius:4px;overflow:hidden;box-shadow:0 14px 36px rgba(0,0,0,0.55);';
+    var hdr = document.createElement('div');
+    hdr.style.cssText = 'background:#0D1014;padding:11px 14px;font-weight:900;font-size:13px;letter-spacing:0.3px;color:#FFCD11;';
+    hdr.textContent = 'CONFIRM DELETE';
+    box.appendChild(hdr);
+    var body = document.createElement('div');
+    body.style.cssText = 'padding:14px;display:flex;flex-direction:column;gap:12px;';
+    var q = document.createElement('div');
+    q.style.cssText = 'font-size:14px;font-weight:800;color:#0F172A;';
+    q.textContent = 'Are you sure you want to delete?';
+    body.appendChild(q);
+    if (detailText) {
+      var sub = document.createElement('div');
+      sub.style.cssText = 'font-size:12px;color:#475569;background:#F8FAFC;border:1px solid #E2E8F0;padding:8px 10px;border-radius:3px;';
+      sub.textContent = detailText;
+      body.appendChild(sub);
+    }
+    var btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:2px;';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'CANCEL';
+    cancelBtn.style.cssText = 'padding:8px 14px;background:#E2E8F0;color:#0F172A;border:none;border-radius:3px;font-weight:800;font-size:11px;cursor:pointer;';
+    cancelBtn.onclick = closeDeleteConfirmModal;
+    var yesBtn = document.createElement('button');
+    yesBtn.type = 'button';
+    yesBtn.textContent = 'YES, DELETE';
+    yesBtn.style.cssText = 'padding:8px 14px;background:#DC2626;color:#FFFFFF;border:none;border-radius:3px;font-weight:900;font-size:11px;cursor:pointer;';
+    yesBtn.onclick = function() {
+      closeDeleteConfirmModal();
+      if (typeof onConfirm === 'function') onConfirm();
+    };
+    btns.appendChild(cancelBtn);
+    btns.appendChild(yesBtn);
+    body.appendChild(btns);
+    box.appendChild(body);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+  }
+
+  function onAddManualTimestamp(job) {
+    var st = getSt();
+    if (!st || !job) return;
+    if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
+    var uEl = document.getElementById('w-new-ts-user');
+    var vEl = document.getElementById('w-new-ts-veh');
+    var dEl = document.getElementById('w-new-ts-date');
+    var sEl = document.getElementById('w-new-ts-start');
+    var eEl = document.getElementById('w-new-ts-end');
+    var uId = uEl ? uEl.value : '';
+    var uObj = Array.isArray(st.users) ? st.users.find(function(u) { return u && String(u.id) === String(uId); }) : null;
+    var mId = vEl ? vEl.value : '';
+    var mObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(mId); }) : null;
+    var dStr = dEl ? dEl.value : toDateInput(Date.now());
+    var sStr = sEl ? sEl.value : '07:00';
+    var eStr = eEl ? eEl.value : '';
+    var sMs = combineDateTimeMs(dStr, sStr, Date.now());
+    var eMs = eStr ? combineDateTimeMs(dStr, eStr, sMs) : null;
+    st.jobSessionLogs.unshift({
+      id: 'jseg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      jobId: job.id,
+      userId: uId || (uObj ? uObj.id : 'u_daniel'),
+      userName: uObj ? uObj.name : 'Daniel Roberts',
+      machineId: mId,
+      machineName: mObj ? ((mObj.fleetNo ? mObj.fleetNo + ' — ' : '') + (mObj.model || mObj.make || mObj.id)) : 'Unassigned',
+      startedAt: sMs,
+      endedAt: eMs,
+      breakMinutes: 0,
+      netHours: (eMs && eMs >= sMs) ? Number(((eMs - sMs) / 3600000).toFixed(2)) : 0
+    });
+    persistNow(st);
+    rerenderNow();
+    setTimeout(decorateJobHubEditTab, 80);
+    if (typeof toast === 'function') toast('Added manual timestamp');
+  }
+
+  function onAddManualRollup(job) {
+    var st = getSt();
+    if (!st || !job) return;
+    if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
+    var uEl = document.getElementById('w-new-roll-user');
+    var vEl = document.getElementById('w-new-roll-veh');
+    var qEl = document.getElementById('w-new-roll-quarry');
+    var pEl = document.getElementById('w-new-roll-prod');
+    var dEl = document.getElementById('w-new-roll-date');
+    var tEl = document.getElementById('w-new-roll-time');
+    var trEl = document.getElementById('w-new-roll-trailers');
+    var ruId = uEl ? uEl.value : '';
+    var ruObj = Array.isArray(st.users) ? st.users.find(function(u) { return u && String(u.id) === String(ruId); }) : null;
+    var rmId = vEl ? vEl.value : '';
+    var rmObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(rmId); }) : null;
+    var qName = (qEl && qEl.value ? String(qEl.value).trim() : '') || 'Manual Roll-up';
+    var pName = (pEl && pEl.value ? String(pEl.value).trim() : '') || 'Material Load';
+    var rdStr = dEl ? dEl.value : toDateInput(Date.now());
+    var rtStr = tEl ? tEl.value : '08:00';
+    var trlCount = parseInt((trEl && trEl.value) || '0', 10) || 0;
+    st.loadLogs.unshift({
+      id: 'ld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      jobId: job.id,
+      jobTitle: job.title,
+      clientId: job.clientId || '',
+      quarryId: '',
+      quarryName: qName,
+      productId: '',
+      productName: pName,
+      userId: ruId || (ruObj ? ruObj.id : 'u_daniel'),
+      userName: ruObj ? ruObj.name : 'Daniel Roberts',
+      machineId: rmId,
+      machineName: rmObj ? ((rmObj.fleetNo ? rmObj.fleetNo + ' — ' : '') + (rmObj.model || rmObj.make || rmObj.id)) : '',
+      trailerCount: trlCount,
+      loggedAt: new Date(combineDateTimeMs(rdStr, rtStr, Date.now())).toISOString()
+    });
+    persistNow(st);
+    rerenderNow();
+    setTimeout(decorateJobHubEditTab, 80);
+    if (typeof toast === 'function') toast('Added manual roll-up');
   }
 
   function decorateJobHubEditTab() {
@@ -9207,91 +9370,87 @@ setTimeout(function(){
     if (!st) return;
     var found = findJobHubHostAndJob(st);
     if (!found || !found.host || !found.job) return;
-
     var hostContainer = found.host;
     var job = found.job;
     if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
     if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
 
-    var tsCards = Array.prototype.slice.call(hostContainer.querySelectorAll(".w-edit-ts-card"));
+    var tsCards = Array.prototype.slice.call(hostContainer.querySelectorAll('.w-edit-ts-card'));
     tsCards.forEach(function(card) {
-      var segId = card.getAttribute("data-seg-id") || "";
-      var origStart = card.getAttribute("data-orig-start") || "";
-      var machId = card.getAttribute("data-machine-id") || "";
-
+      var segId = card.getAttribute('data-seg-id') || '';
+      var origStart = card.getAttribute('data-orig-start') || '';
+      var machId = card.getAttribute('data-machine-id') || '';
       var rec = st.jobSessionLogs.find(function(x) {
         if (!x) return false;
         if (segId && String(x.id) === String(segId)) return true;
         var oMs = Number(origStart) || Date.parse(origStart);
-        var xMs = typeof x.startedAt === "number" ? x.startedAt : Date.parse(x.startedAt);
+        var xMs = typeof x.startedAt === 'number' ? x.startedAt : Date.parse(x.startedAt);
         return (!isNaN(oMs) && !isNaN(xMs) && Math.abs(oMs - xMs) < 1000 && x.jobId === job.id);
       });
-
       var curMachId = (rec && rec.machineId) ? rec.machineId : machId;
-      if (!card.querySelector(".w-edit-veh-select")) {
-        var vehSel = document.createElement("select");
-        vehSel.className = "ind-input w-edit-veh-select";
-        vehSel.style.cssText = "width:100%;padding:7px 8px;font-size:12px;margin-top:6px;";
+      if (!card.querySelector('.w-edit-veh-select')) {
+        var vehSel = document.createElement('select');
+        vehSel.className = 'ind-input w-edit-veh-select';
+        vehSel.style.cssText = 'width:100%;padding:7px 8px;font-size:12px;margin-top:6px;';
         vehSel.innerHTML = buildVehicleOptionsHtml(st, curMachId);
         card.appendChild(vehSel);
       }
-
-      if (!card.querySelector(".w-del-ts-btn")) {
-        var delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "ind-btn w-del-ts-btn";
-        delBtn.textContent = "DELETE TIMESTAMP";
-        delBtn.style.cssText = "width:100%;padding:7px 10px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;margin-top:6px;";
+      if (!card.querySelector('.w-del-ts-btn')) {
+        var delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'ind-btn w-del-ts-btn';
+        delBtn.textContent = 'DELETE TIMESTAMP';
+        delBtn.style.cssText = 'width:100%;padding:7px 10px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;margin-top:6px;';
         card.appendChild(delBtn);
       }
     });
 
-    var existingPanel = document.getElementById("w-jobhub-manual-panel");
-    if (existingPanel && existingPanel.getAttribute("data-w-job-id") !== String(job.id)) {
+    var existingPanel = document.getElementById('w-jobhub-manual-panel');
+    if (existingPanel && existingPanel.getAttribute('data-w-job-id') !== String(job.id)) {
       existingPanel.parentNode.removeChild(existingPanel);
       existingPanel = null;
     }
     if (existingPanel) return;
 
     var jobLoads = st.loadLogs.filter(function(l) { return l && l.jobId === job.id; });
-    var panel = document.createElement("div");
-    panel.id = "w-jobhub-manual-panel";
-    panel.setAttribute("data-w-job-id", job.id);
-    panel.style.cssText = "margin-top:12px;display:flex;flex-direction:column;gap:12px;";
+    var panel = document.createElement('div');
+    panel.id = 'w-jobhub-manual-panel';
+    panel.setAttribute('data-w-job-id', job.id);
+    panel.style.cssText = 'margin-top:12px;display:flex;flex-direction:column;gap:12px;';
 
     var rollRowsHtml = jobLoads.length === 0
       ? '<div class="ind-subcard" style="padding:9px 11px;font-size:12px;color:#64748B;">No roll-ups logged on this job yet.</div>'
       : jobLoads.map(function(l, i) {
           var lDate = toDateInput(l.loggedAt || l.createdAt || Date.now());
-          var lTime = toTimeInput(l.loggedAt || l.createdAt || Date.now()) || "08:00";
+          var lTime = toTimeInput(l.loggedAt || l.createdAt || Date.now()) || '08:00';
           return '<div class="ind-subcard w-edit-roll-card" data-load-id="' + escHtml(l.id) + '" data-job-id="' + escHtml(job.id) + '" style="padding:10px 12px;border-left:4px solid #0099B8;">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-              '<strong style="font-size:12px;">#' + (jobLoads.length - i) + ' • ' + escHtml(l.productName || "Load") + '</strong>' +
-              '<span class="font-mono" style="font-size:11px;color:#00738A;">' + escHtml(l.quarryName || "Quarry") + '</span>' +
+              '<strong style="font-size:12px;">#' + (jobLoads.length - i) + ' • ' + escHtml(l.productName || 'Load') + '</strong>' +
+              '<span class="font-mono" style="font-size:11px;color:#00738A;">' + escHtml(l.quarryName || 'Quarry') + '</span>' +
             '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
               '<input type="date" class="ind-input font-mono w-roll-date" value="' + escHtml(lDate) + '" style="padding:6px 8px;font-size:11px;" />' +
               '<input type="time" class="ind-input font-mono w-roll-time" value="' + escHtml(lTime) + '" style="padding:6px 8px;font-size:11px;" />' +
             '</div>' +
             '<select class="ind-input w-roll-veh" style="width:100%;padding:7px 8px;font-size:12px;margin-bottom:6px;">' +
-              buildVehicleOptionsHtml(st, l.machineId || "") +
+              buildVehicleOptionsHtml(st, l.machineId || '') +
             '</select>' +
             '<div style="display:flex;gap:6px;">' +
               '<button type="button" class="ind-btn w-save-roll-btn" style="flex:1;padding:7px 10px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;">SAVE ROLL-UP</button>' +
               '<button type="button" class="ind-btn w-del-roll-btn" style="padding:7px 10px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;">DELETE</button>' +
             '</div>' +
           '</div>';
-        }).join("");
+        }).join('');
 
     var todayIso = toDateInput(Date.now());
-    var defUser = (typeof currentUser === "function" && currentUser()) ? currentUser().id : ((st.users && st.users[0]) ? st.users[0].id : "u_daniel");
+    var defUser = (typeof currentUser === 'function' && currentUser()) ? currentUser().id : ((st.users && st.users[0]) ? st.users[0].id : 'u_daniel');
 
     panel.innerHTML =
       '<div class="ind-subcard" style="padding:11px 12px;border-left:4px solid #FFCD11;">' +
         '<div style="font-size:12px;font-weight:800;color:#0F172A;margin-bottom:8px;">ADD MANUAL TIMESTAMP TO JOB</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
           '<select id="w-new-ts-user" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildUserOptionsHtml(st, defUser) + '</select>' +
-          '<select id="w-new-ts-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, "") + '</select>' +
+          '<select id="w-new-ts-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, '') + '</select>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px;">' +
           '<input type="date" id="w-new-ts-date" class="ind-input font-mono" value="' + escHtml(todayIso) + '" style="padding:6px 8px;font-size:11px;" />' +
@@ -9304,7 +9463,7 @@ setTimeout(function(){
         '<div style="font-size:12px;font-weight:800;color:#0F172A;margin-bottom:8px;">ADD MANUAL ROLL-UP (LOAD) TO JOB</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
           '<select id="w-new-roll-user" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildUserOptionsHtml(st, defUser) + '</select>' +
-          '<select id="w-new-roll-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, "") + '</select>' +
+          '<select id="w-new-roll-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, '') + '</select>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
           '<input type="text" id="w-new-roll-quarry" class="ind-input" placeholder="Quarry / Source" style="padding:7px 8px;font-size:12px;" />' +
@@ -9320,212 +9479,91 @@ setTimeout(function(){
       '<div><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;">EDIT ROLL-UPS (DATE, TIME &amp; VEHICLE)</div><div style="display:flex;flex-direction:column;gap:8px;">' + rollRowsHtml + '</div></div>';
 
     hostContainer.appendChild(panel);
-  }
 
-  function closeDeleteConfirmModal() {
-    var el = document.getElementById("waynmar-delete-confirm-overlay");
-    if (el && el.parentNode) el.parentNode.removeChild(el);
-  }
-
-  function openDeleteConfirmModal(detailText, onConfirm) {
-    closeDeleteConfirmModal();
-    var ov = document.createElement("div");
-    ov.id = "waynmar-delete-confirm-overlay";
-    ov.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(13,16,20,0.85);display:flex;align-items:center;justify-content:center;padding:16px;";
-
-    var box = document.createElement("div");
-    box.style.cssText = "width:100%;max-width:380px;background:#FFFFFF;color:#0F172A;border:3px solid #DC2626;border-radius:4px;overflow:hidden;box-shadow:0 14px 36px rgba(0,0,0,0.55);";
-
-    var hdr = document.createElement("div");
-    hdr.style.cssText = "background:#0D1014;padding:11px 14px;font-weight:900;font-size:13px;letter-spacing:0.3px;color:#FFCD11;";
-    hdr.textContent = "CONFIRM DELETE";
-    box.appendChild(hdr);
-
-    var body = document.createElement("div");
-    body.style.cssText = "padding:14px;display:flex;flex-direction:column;gap:12px;";
-
-    var q = document.createElement("div");
-    q.style.cssText = "font-size:14px;font-weight:800;color:#0F172A;";
-    q.textContent = "Are you sure you want to delete?";
-    body.appendChild(q);
-
-    if (detailText) {
-      var sub = document.createElement("div");
-      sub.style.cssText = "font-size:12px;color:#475569;background:#F8FAFC;border:1px solid #E2E8F0;padding:8px 10px;border-radius:3px;";
-      sub.textContent = detailText;
-      body.appendChild(sub);
+    var addTsBtn = panel.querySelector('#w-add-ts-btn');
+    if (addTsBtn) {
+      addTsBtn.onclick = function(e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        onAddManualTimestamp(job);
+      };
     }
 
-    var btns = document.createElement("div");
-    btns.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:2px;";
-
-    var cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.textContent = "CANCEL";
-    cancelBtn.style.cssText = "padding:8px 14px;background:#E2E8F0;color:#0F172A;border:none;border-radius:3px;font-weight:800;font-size:11px;cursor:pointer;";
-    cancelBtn.onclick = closeDeleteConfirmModal;
-
-    var yesBtn = document.createElement("button");
-    yesBtn.type = "button";
-    yesBtn.textContent = "YES, DELETE";
-    yesBtn.style.cssText = "padding:8px 14px;background:#DC2626;color:#FFFFFF;border:none;border-radius:3px;font-weight:900;font-size:11px;cursor:pointer;";
-    yesBtn.onclick = function() {
-      closeDeleteConfirmModal();
-      if (typeof onConfirm === "function") onConfirm();
-    };
-
-    btns.appendChild(cancelBtn);
-    btns.appendChild(yesBtn);
-    body.appendChild(btns);
-    box.appendChild(body);
-    ov.appendChild(box);
-    document.body.appendChild(ov);
+    var addRollBtn = panel.querySelector('#w-add-roll-btn');
+    if (addRollBtn) {
+      addRollBtn.onclick = function(e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        onAddManualRollup(job);
+      };
+    }
   }
 
-  document.addEventListener("click", function(ev) {
-    var t = ev && ev.target && ev.target.closest ? ev.target : null;
+  document.addEventListener('click', function(ev) {
+    var t = (ev && ev.target && ev.target.closest) ? ev.target : null;
     if (!t) return;
 
     var saveBtn = t.closest('[data-action="save-master-ts"]');
     if (saveBtn) {
-      var card = saveBtn.closest(".w-edit-ts-card");
+      var card = saveBtn.closest('.w-edit-ts-card');
       var st = getSt();
       if (card && st) {
         if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
-        var jobId = card.getAttribute("data-job-id") || "";
-        var segId = card.getAttribute("data-seg-id") || "";
-        var origStart = card.getAttribute("data-orig-start") || "";
-        var vehSel = card.querySelector(".w-edit-veh-select");
-        var machId = vehSel ? vehSel.value : (card.getAttribute("data-machine-id") || "");
-        var machObj = (Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(machId); }) : null);
-        var machName = machObj ? ((machObj.fleetNo ? machObj.fleetNo + " — " : "") + (machObj.model || machObj.make || machObj.id)) : "Unassigned";
-
+        var jobId = card.getAttribute('data-job-id') || '';
+        var segId = card.getAttribute('data-seg-id') || '';
+        var origStart = card.getAttribute('data-orig-start') || '';
+        var vehSel = card.querySelector('.w-edit-veh-select');
+        var machId = vehSel ? vehSel.value : (card.getAttribute('data-machine-id') || '');
+        var machObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(machId); }) : null;
+        var machName = machObj ? ((machObj.fleetNo ? machObj.fleetNo + ' — ' : '') + (machObj.model || machObj.make || machObj.id)) : 'Unassigned';
         var baseMs = Number(origStart) || Date.parse(origStart) || Date.now();
         var rec = st.jobSessionLogs.find(function(x) {
           if (!x) return false;
           if (segId && String(x.id) === String(segId)) return true;
-          var xMs = typeof x.startedAt === "number" ? x.startedAt : Date.parse(x.startedAt);
+          var xMs = typeof x.startedAt === 'number' ? x.startedAt : Date.parse(x.startedAt);
           return (!isNaN(baseMs) && !isNaN(xMs) && Math.abs(baseMs - xMs) < 1000 && (!jobId || x.jobId === jobId));
         });
-
-        if (rec) {
-          rec.machineId = machId;
-          rec.machineName = machName;
-        }
-        card.setAttribute("data-machine-id", machId);
-        card.setAttribute("data-machine-name", machName);
+        if (rec) { rec.machineId = machId; rec.machineName = machName; }
+        card.setAttribute('data-machine-id', machId);
+        card.setAttribute('data-machine-name', machName);
         persistNow(st);
       }
       return;
     }
 
-    if (ev.target.id === "w-add-ts-btn") {
-      ev.preventDefault(); ev.stopPropagation();
-      var st2 = getSt();
-      var found2 = findJobHubHostAndJob(st2);
-      if (!st2 || !found2 || !found2.job) return;
-      if (!Array.isArray(st2.jobSessionLogs)) st2.jobSessionLogs = [];
-      var uId = (document.getElementById("w-new-ts-user") && document.getElementById("w-new-ts-user").value) || "";
-      var uObj = (Array.isArray(st2.users) ? st2.users.find(function(u) { return u && String(u.id) === String(uId); }) : null);
-      var mId = (document.getElementById("w-new-ts-veh") && document.getElementById("w-new-ts-veh").value) || "";
-      var mObj = (Array.isArray(st2.machines) ? st2.machines.find(function(m) { return m && String(m.id) === String(mId); }) : null);
-      var dStr = (document.getElementById("w-new-ts-date") && document.getElementById("w-new-ts-date").value) || toDateInput(Date.now());
-      var sStr = (document.getElementById("w-new-ts-start") && document.getElementById("w-new-ts-start").value) || "07:00";
-      var eStr = (document.getElementById("w-new-ts-end") && document.getElementById("w-new-ts-end").value) || "";
-      var sMs = combineDateTimeMs(dStr, sStr, Date.now());
-      var eMs = eStr ? combineDateTimeMs(dStr, eStr, sMs) : null;
-      st2.jobSessionLogs.unshift({
-        id: "jseg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        jobId: found2.job.id,
-        userId: uId || (uObj ? uObj.id : "u_daniel"),
-        userName: uObj ? uObj.name : "Daniel Roberts",
-        machineId: mId,
-        machineName: mObj ? ((mObj.fleetNo ? mObj.fleetNo + " — " : "") + (mObj.model || mObj.make || mObj.id)) : "Unassigned",
-        startedAt: sMs,
-        endedAt: eMs,
-        breakMinutes: 0,
-        netHours: (eMs && eMs >= sMs) ? Number(((eMs - sMs) / 3600000).toFixed(2)) : 0
-      });
-      persistNow(st2);
-      rerenderNow();
-      setTimeout(decorateJobHubEditTab, 80);
-      if (typeof toast === "function") toast("Added manual timestamp");
-      return;
-    }
-
-    if (ev.target.id === "w-add-roll-btn") {
-      ev.preventDefault(); ev.stopPropagation();
-      var st3 = getSt();
-      var found3 = findJobHubHostAndJob(st3);
-      if (!st3 || !found3 || !found3.job) return;
-      if (!Array.isArray(st3.loadLogs)) st3.loadLogs = [];
-      var ruId = (document.getElementById("w-new-roll-user") && document.getElementById("w-new-roll-user").value) || "";
-      var ruObj = (Array.isArray(st3.users) ? st3.users.find(function(u) { return u && String(u.id) === String(ruId); }) : null);
-      var rmId = (document.getElementById("w-new-roll-veh") && document.getElementById("w-new-roll-veh").value) || "";
-      var rmObj = (Array.isArray(st3.machines) ? st3.machines.find(function(m) { return m && String(m.id) === String(rmId); }) : null);
-      var qName = ((document.getElementById("w-new-roll-quarry") && document.getElementById("w-new-roll-quarry").value) || "").trim() || "Manual Roll-up";
-      var pName = ((document.getElementById("w-new-roll-prod") && document.getElementById("w-new-roll-prod").value) || "").trim() || "Material Load";
-      var rdStr = (document.getElementById("w-new-roll-date") && document.getElementById("w-new-roll-date").value) || toDateInput(Date.now());
-      var rtStr = (document.getElementById("w-new-roll-time") && document.getElementById("w-new-roll-time").value) || "08:00";
-      var trlCount = parseInt((document.getElementById("w-new-roll-trailers") && document.getElementById("w-new-roll-trailers").value) || "0", 10) || 0;
-      st3.loadLogs.unshift({
-        id: "ld_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-        jobId: found3.job.id,
-        jobTitle: found3.job.title,
-        clientId: found3.job.clientId || "",
-        quarryId: "",
-        quarryName: qName,
-        productId: "",
-        productName: pName,
-        userId: ruId || (ruObj ? ruObj.id : "u_daniel"),
-        userName: ruObj ? ruObj.name : "Daniel Roberts",
-        machineId: rmId,
-        machineName: rmObj ? ((rmObj.fleetNo ? rmObj.fleetNo + " — " : "") + (rmObj.model || rmObj.make || rmObj.id)) : "",
-        trailerCount: trlCount,
-        loggedAt: new Date(combineDateTimeMs(rdStr, rtStr, Date.now())).toISOString()
-      });
-      persistNow(st3);
-      rerenderNow();
-      setTimeout(decorateJobHubEditTab, 80);
-      if (typeof toast === "function") toast("Added manual roll-up");
-      return;
-    }
-
-    var saveRollBtn = t.closest(".w-save-roll-btn");
+    var saveRollBtn = t.closest('.w-save-roll-btn');
     if (saveRollBtn) {
       ev.preventDefault(); ev.stopPropagation();
-      var rCard = saveRollBtn.closest(".w-edit-roll-card");
+      var rCard = saveRollBtn.closest('.w-edit-roll-card');
       var st4 = getSt();
       if (rCard && st4 && Array.isArray(st4.loadLogs)) {
-        var lId = rCard.getAttribute("data-load-id") || "";
+        var lId = rCard.getAttribute('data-load-id') || '';
         var recL = st4.loadLogs.find(function(x) { return x && String(x.id) === String(lId); });
         if (recL) {
-          var dIn = (rCard.querySelector(".w-roll-date") && rCard.querySelector(".w-roll-date").value) || toDateInput(Date.now());
-          var tIn = (rCard.querySelector(".w-roll-time") && rCard.querySelector(".w-roll-time").value) || "08:00";
-          var vIn = (rCard.querySelector(".w-roll-veh") && rCard.querySelector(".w-roll-veh").value) || "";
-          var vObj = (Array.isArray(st4.machines) ? st4.machines.find(function(m) { return m && String(m.id) === String(vIn); }) : null);
+          var dIn = (rCard.querySelector('.w-roll-date') && rCard.querySelector('.w-roll-date').value) || toDateInput(Date.now());
+          var tIn = (rCard.querySelector('.w-roll-time') && rCard.querySelector('.w-roll-time').value) || '08:00';
+          var vIn = (rCard.querySelector('.w-roll-veh') && rCard.querySelector('.w-roll-veh').value) || '';
+          var vObj = Array.isArray(st4.machines) ? st4.machines.find(function(m) { return m && String(m.id) === String(vIn); }) : null;
           recL.loggedAt = new Date(combineDateTimeMs(dIn, tIn, Date.now())).toISOString();
           recL.machineId = vIn;
-          recL.machineName = vObj ? ((vObj.fleetNo ? vObj.fleetNo + " — " : "") + (vObj.model || vObj.make || vObj.id)) : "";
+          recL.machineName = vObj ? ((vObj.fleetNo ? vObj.fleetNo + ' — ' : '') + (vObj.model || vObj.make || vObj.id)) : '';
           persistNow(st4);
           rerenderNow();
           setTimeout(decorateJobHubEditTab, 80);
-          if (typeof toast === "function") toast("Roll-up updated");
+          if (typeof toast === 'function') toast('Roll-up updated');
         }
       }
       return;
     }
 
-    var delTsBtn = t.closest(".w-del-ts-btn");
+    var delTsBtn = t.closest('.w-del-ts-btn');
     if (delTsBtn) {
       ev.preventDefault(); ev.stopPropagation();
-      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-      var card2 = delTsBtn.closest(".w-edit-ts-card");
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      var card2 = delTsBtn.closest('.w-edit-ts-card');
       if (!card2) return;
-      var segId2 = card2.getAttribute("data-seg-id") || "";
-      var jobId2 = card2.getAttribute("data-job-id") || "";
-      var origStart2 = card2.getAttribute("data-orig-start") || "";
-      var userName2 = card2.getAttribute("data-user-name") || "Timestamp";
+      var segId2 = card2.getAttribute('data-seg-id') || '';
+      var jobId2 = card2.getAttribute('data-job-id') || '';
+      var origStart2 = card2.getAttribute('data-orig-start') || '';
+      var userName2 = card2.getAttribute('data-user-name') || 'Timestamp';
       openDeleteConfirmModal(userName2, function() {
         var st5 = getSt();
         if (!st5 || !Array.isArray(st5.jobSessionLogs)) return;
@@ -9533,27 +9571,27 @@ setTimeout(function(){
         st5.jobSessionLogs = st5.jobSessionLogs.filter(function(x) {
           if (!x) return false;
           if (segId2 && String(x.id) === String(segId2)) return false;
-          var xMs = typeof x.startedAt === "number" ? x.startedAt : Date.parse(x.startedAt);
+          var xMs = typeof x.startedAt === 'number' ? x.startedAt : Date.parse(x.startedAt);
           return (!(!isNaN(origMs) && !isNaN(xMs) && Math.abs(origMs - xMs) < 1000 && (!jobId2 || x.jobId === jobId2)));
         });
         persistNow(st5);
         rerenderNow();
         setTimeout(decorateJobHubEditTab, 80);
-        if (typeof toast === "function") toast("Timestamp deleted");
+        if (typeof toast === 'function') toast('Timestamp deleted');
       });
       return;
     }
 
-    var delRollBtn = t.closest(".w-del-roll-btn");
+    var delRollBtn = t.closest('.w-del-roll-btn');
     if (delRollBtn) {
       ev.preventDefault(); ev.stopPropagation();
-      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-      var rCard2 = delRollBtn.closest(".w-edit-roll-card");
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      var rCard2 = delRollBtn.closest('.w-edit-roll-card');
       if (!rCard2) return;
-      var lId2 = rCard2.getAttribute("data-load-id") || "";
+      var lId2 = rCard2.getAttribute('data-load-id') || '';
       var st6 = getSt();
       var recL2 = (st6 && Array.isArray(st6.loadLogs)) ? st6.loadLogs.find(function(x) { return x && String(x.id) === String(lId2); }) : null;
-      var desc2 = recL2 ? ((recL2.productName || "Load") + (recL2.quarryName ? (" • " + recL2.quarryName) : "") + (recL2.userName ? (" (" + recL2.userName + ")") : "")) : "Selected roll-up record";
+      var desc2 = recL2 ? ((recL2.productName || 'Load') + (recL2.quarryName ? (' • ' + recL2.quarryName) : '') + (recL2.userName ? (' (' + recL2.userName + ')') : '')) : 'Selected roll-up record';
       openDeleteConfirmModal(desc2, function() {
         var curSt = getSt();
         if (!curSt || !Array.isArray(curSt.loadLogs)) return;
@@ -9561,7 +9599,7 @@ setTimeout(function(){
         persistNow(curSt);
         rerenderNow();
         setTimeout(decorateJobHubEditTab, 80);
-        if (typeof toast === "function") toast("Roll-up deleted");
+        if (typeof toast === 'function') toast('Roll-up deleted');
       });
       return;
     }
@@ -9571,6 +9609,5 @@ setTimeout(function(){
 })();
 </script>
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_END -->
-
 </body>
 </html>
