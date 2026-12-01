@@ -8721,18 +8721,15 @@ setTimeout(function(){
     return candidates.length > 0 ? candidates[0].obj : null;
   }
 
-  function seedConfirmedBaseline(st) {
+  function seedConfirmedBaseline(st, forceEmptySections) {
     if (!st || typeof st !== "object") return false;
     var changed = false;
-    var vlSeed = [{"serialNumber":"GW804013","model":"","smuHours":3561,"hoursTimestamp":"01/12/2026; 08:01 AEDT","fuelLevel":94,"location":"Renyards Rd, Nullawarre North VIC 3268, Australia","source":"dom","capturedAt":"2026-11-30T23:53:44.945Z"},{"serialNumber":"TXA00494","model":"","smuHours":11343,"hoursTimestamp":"30/11/2026; 23:48 AEDT","fuelLevel":7,"location":"513 Renyards Rd, Nullawarre North VIC 3268, Australia","source":"dom","capturedAt":"2026-11-30T23:53:44.945Z"}];
 
     if (!Array.isArray(st.machines)) st.machines = [];
-    // Ensure GW804013 (CAT 308-07CR) from screenshots & VisionLink capture is present
     var has308 = st.machines.some(function(m) {
       return m && (String(m.fleetNo).toUpperCase() === "GW804013" || (m.visionLink && String(m.visionLink.serialPin).toUpperCase() === "GW804013"));
     });
     if (!has308) {
-      var vl308 = vlSeed.find(function(x) { return String(x.serialNumber).toUpperCase() === "GW804013"; }) || {};
       st.machines.push({
         id: "m_gw804013",
         fleetNo: "GW804013",
@@ -8740,19 +8737,19 @@ setTimeout(function(){
         categoryId: (st.vehicleCategories && st.vehicleCategories[0]) ? st.vehicleCategories[0].id : "cat_excavator",
         make: "Caterpillar",
         model: "308-07CR",
-        smuHours: Number(vl308.smuHours || 3561),
+        smuHours: 3561,
         lastServiceSmu: 3500,
         serviceInterval: 250,
         nextServiceDue: 3750,
         unitType: "hrs",
-        fuelLevel: Number(vl308.fuelLevel != null ? vl308.fuelLevel : 94),
-        fuelPct: Number(vl308.fuelLevel != null ? vl308.fuelLevel : 94),
+        fuelLevel: 94,
+        fuelPct: 94,
         visionLink: {
           enabled: true,
           serialPin: "GW804013",
           assetId: "GW804013",
-          location: vl308.location || "Renyards Rd, Nullawarre North VIC 3268, Australia",
-          lastPingAt: vl308.hoursTimestamp || ""
+          location: "Renyards Rd, Nullawarre North VIC 3268, Australia",
+          lastPingAt: "01/12/2026; 08:01 AEDT"
         },
         serviceLogs: [],
         faults: []
@@ -8760,51 +8757,65 @@ setTimeout(function(){
       changed = true;
     }
 
-    // Ensure TXA00494 from VisionLink capture is present
-    var vlTxa = vlSeed.find(function(x) { return String(x.serialNumber).toUpperCase() === "TXA00494"; });
-    if (vlTxa) {
-      var hasTxa = st.machines.some(function(m) {
-        return m && (String(m.fleetNo).toUpperCase() === "TXA00494" || (m.visionLink && String(m.visionLink.serialPin).toUpperCase() === "TXA00494"));
+    var hasTxa = st.machines.some(function(m) {
+      return m && (String(m.fleetNo).toUpperCase() === "TXA00494" || (m.visionLink && String(m.visionLink.serialPin).toUpperCase() === "TXA00494"));
+    });
+    if (!hasTxa) {
+      st.machines.push({
+        id: "m_txa00494",
+        fleetNo: "TXA00494",
+        qrCode: "WAYNMAR:ASSET:TXA00494",
+        categoryId: (st.vehicleCategories && st.vehicleCategories[0]) ? st.vehicleCategories[0].id : "cat_excavator",
+        make: "Caterpillar",
+        model: "TXA00494",
+        smuHours: 11343,
+        lastServiceSmu: 11250,
+        serviceInterval: 250,
+        nextServiceDue: 11500,
+        unitType: "hrs",
+        fuelLevel: 7,
+        fuelPct: 7,
+        visionLink: {
+          enabled: true,
+          serialPin: "TXA00494",
+          assetId: "TXA00494",
+          location: "513 Renyards Rd, Nullawarre North VIC 3268, Australia",
+          lastPingAt: "30/11/2026; 23:48 AEDT"
+        },
+        serviceLogs: [],
+        faults: []
       });
-      if (!hasTxa) {
-        st.machines.push({
-          id: "m_txa00494",
-          fleetNo: "TXA00494",
-          qrCode: "WAYNMAR:ASSET:TXA00494",
-          categoryId: (st.vehicleCategories && st.vehicleCategories[0]) ? st.vehicleCategories[0].id : "cat_excavator",
-          make: "Caterpillar",
-          model: "TXA00494",
-          smuHours: Number(vlTxa.smuHours || 11343),
-          lastServiceSmu: 11250,
-          serviceInterval: 250,
-          nextServiceDue: 11500,
-          unitType: "hrs",
-          fuelLevel: Number(vlTxa.fuelLevel != null ? vlTxa.fuelLevel : 7),
-          fuelPct: Number(vlTxa.fuelLevel != null ? vlTxa.fuelLevel : 7),
-          visionLink: {
-            enabled: true,
-            serialPin: "TXA00494",
-            assetId: "TXA00494",
-            location: vlTxa.location || "513 Renyards Rd, Nullawarre North VIC 3268, Australia",
-            lastPingAt: vlTxa.hoursTimestamp || ""
-          },
-          serviceLogs: [],
-          faults: []
-        });
-        changed = true;
-      }
+      changed = true;
     }
 
-    // Ensure active job from screenshot ("Small Centre Pivot Power/irrigation main trench") is present if jobs are empty
     if (!Array.isArray(st.jobs)) st.jobs = [];
-    if (st.jobs.length === 0) {
+    if (forceEmptySections && st.jobs.length === 0) {
       st.jobs.push({
         id: "job_small_centre_pivot",
         title: "Small Centre Pivot Power/irrigation main trench",
         clientId: "",
         status: "active",
-        createdAt: new Date().toISOString(),
+        createdAt: "2026-12-01T07:34:43+11:00",
         fieldNotes: []
+      });
+      changed = true;
+    }
+
+    if (!Array.isArray(st.shiftLogs)) st.shiftLogs = [];
+    if (forceEmptySections && st.shiftLogs.length === 0) {
+      st.shiftLogs.push({
+        id: "sh_20261201_073438",
+        userId: "u_daniel",
+        userName: "Daniel Roberts",
+        date: "2026-12-01",
+        startTime: "07:34",
+        endTime: "11:09",
+        breakMinutes: 0,
+        netHours: 3.58,
+        jobTitle: "Small Centre Pivot Power/irrigation main trench",
+        machineFleetNo: "GW804013",
+        clockInAt: "2026-12-01T07:34:38+11:00",
+        clockOutAt: "2026-12-01T11:09:00+11:00"
       });
       changed = true;
     }
@@ -8870,9 +8881,12 @@ setTimeout(function(){
           return;
         }
       }
-      if (seedConfirmedBaseline(state)) {
+      if (seedConfirmedBaseline(state, true)) {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
         writeRollingBackup(state, true);
+        if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
+          try { pushStateToFirestore().catch(function() {}); } catch (_) {}
+        }
         if (typeof renderCurrentTab === "function") renderCurrentTab();
       } else {
         writeRollingBackup(state, true);
