@@ -9061,8 +9061,8 @@ setTimeout(function(){
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_START -->
 <script id="waynmar-jobhub-rollups-ts-js">
 (function() {
-  if (window.__waynmarJobHubRollupsTsV1) return;
-  window.__waynmarJobHubRollupsTsV1 = true;
+  if (window.__waynmarJobHubRollupsTsV2) return;
+  window.__waynmarJobHubRollupsTsV2 = true;
 
   function getSt() {
     if (typeof window.__waynmarGetState === "function") {
@@ -9152,15 +9152,30 @@ setTimeout(function(){
     return new Date(y, m, day, hh, mm, 0, 0).getTime();
   }
 
-  function getActiveJobFromDom(st) {
+  function findJobHubHostAndJob(st) {
     if (!st || !Array.isArray(st.jobs) || st.jobs.length === 0) return null;
-    var card = document.querySelector(".w-edit-ts-card[data-job-id]") || document.querySelector("[data-w-job-id]");
-    var jid = card ? (card.getAttribute("data-job-id") || card.getAttribute("data-w-job-id")) : "";
-    if (jid) {
-      var found = st.jobs.find(function(j) { return j && String(j.id) === String(jid); });
-      if (found) return found;
+    var allTextNodes = Array.prototype.slice.call(document.querySelectorAll("div, section, article"));
+    for (var i = 0; i < allTextNodes.length; i++) {
+      var el = allTextNodes[i];
+      if (!el || !el.textContent) continue;
+      if (el.textContent.indexOf("EDIT TIMESTAMPS (HH:MM)") !== -1 && el.children.length >= 2 && el.offsetHeight > 40) {
+        var matchedJob = null;
+        var modalRoot = el.closest('[role="dialog"], .modal-card, .ind-modal, body') || document.body;
+        var rootTxt = (modalRoot && modalRoot.innerText) ? modalRoot.innerText : "";
+        for (var j = 0; j < st.jobs.length; j++) {
+          var jb = st.jobs[j];
+          if (jb && jb.title && rootTxt.toUpperCase().indexOf(String(jb.title).toUpperCase()) !== -1) {
+            matchedJob = jb;
+            break;
+          }
+        }
+        if (!matchedJob) {
+          matchedJob = st.jobs.find(function(j) { return j && j.status === "active"; }) || st.jobs[0];
+        }
+        return { host: el, job: matchedJob };
+      }
     }
-    return st.jobs.find(function(j) { return j && j.status === "active"; }) || st.jobs[0];
+    return null;
   }
 
   function buildVehicleOptionsHtml(st, selectedId) {
@@ -9190,19 +9205,18 @@ setTimeout(function(){
   function decorateJobHubEditTab() {
     var st = getSt();
     if (!st) return;
-    var tsCards = Array.prototype.slice.call(document.querySelectorAll(".w-edit-ts-card"));
-    if (tsCards.length === 0) return;
-    var job = getActiveJobFromDom(st);
-    if (!job) return;
+    var found = findJobHubHostAndJob(st);
+    if (!found || !found.host || !found.job) return;
+
+    var hostContainer = found.host;
+    var job = found.job;
     if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
     if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
-    var hostContainer = tsCards[0].parentElement;
-    if (!hostContainer) return;
 
+    var tsCards = Array.prototype.slice.call(hostContainer.querySelectorAll(".w-edit-ts-card"));
     tsCards.forEach(function(card) {
       var segId = card.getAttribute("data-seg-id") || "";
       var origStart = card.getAttribute("data-orig-start") || "";
-      var origEnd = card.getAttribute("data-orig-end") || "";
       var machId = card.getAttribute("data-machine-id") || "";
 
       var rec = st.jobSessionLogs.find(function(x) {
@@ -9214,25 +9228,6 @@ setTimeout(function(){
       });
 
       var curMachId = (rec && rec.machineId) ? rec.machineId : machId;
-      var curDate = toDateInput((rec && rec.startedAt) || origStart || Date.now());
-      var curStart = toTimeInput((rec && rec.startedAt) || origStart);
-      var curEnd = toTimeInput((rec && rec.endedAt) || origEnd);
-
-      var startInp = card.querySelector(".w-edit-start");
-      var endInp = card.querySelector(".w-edit-end");
-      if (startInp && curStart) startInp.value = curStart;
-      if (endInp) endInp.value = curEnd;
-
-      if (!card.querySelector(".w-edit-date")) {
-        var dtInp = document.createElement("input");
-        dtInp.type = "date";
-        dtInp.className = "ind-input font-mono w-edit-date";
-        dtInp.value = curDate;
-        dtInp.style.cssText = "width:100%;padding:6px 8px;font-size:11px;margin-bottom:6px;";
-        if (startInp && startInp.parentNode) startInp.parentNode.insertBefore(dtInp, startInp);
-        else card.insertBefore(dtInp, card.firstChild);
-      }
-
       if (!card.querySelector(".w-edit-veh-select")) {
         var vehSel = document.createElement("select");
         vehSel.className = "ind-input w-edit-veh-select";
@@ -9251,7 +9246,12 @@ setTimeout(function(){
       }
     });
 
-    if (document.getElementById("w-jobhub-manual-panel")) return;
+    var existingPanel = document.getElementById("w-jobhub-manual-panel");
+    if (existingPanel && existingPanel.getAttribute("data-w-job-id") !== String(job.id)) {
+      existingPanel.parentNode.removeChild(existingPanel);
+      existingPanel = null;
+    }
+    if (existingPanel) return;
 
     var jobLoads = st.loadLogs.filter(function(l) { return l && l.jobId === job.id; });
     var panel = document.createElement("div");
@@ -9395,18 +9395,12 @@ setTimeout(function(){
         var jobId = card.getAttribute("data-job-id") || "";
         var segId = card.getAttribute("data-seg-id") || "";
         var origStart = card.getAttribute("data-orig-start") || "";
-        var dtVal = (card.querySelector(".w-edit-date") && card.querySelector(".w-edit-date").value) || toDateInput(origStart || Date.now());
-        var stVal = (card.querySelector(".w-edit-start") && card.querySelector(".w-edit-start").value) || "";
-        var enVal = (card.querySelector(".w-edit-end") && card.querySelector(".w-edit-end").value) || "";
         var vehSel = card.querySelector(".w-edit-veh-select");
         var machId = vehSel ? vehSel.value : (card.getAttribute("data-machine-id") || "");
         var machObj = (Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(machId); }) : null);
         var machName = machObj ? ((machObj.fleetNo ? machObj.fleetNo + " — " : "") + (machObj.model || machObj.make || machObj.id)) : "Unassigned";
 
         var baseMs = Number(origStart) || Date.parse(origStart) || Date.now();
-        var nextStart = combineDateTimeMs(dtVal, stVal, baseMs);
-        var nextEnd = enVal ? combineDateTimeMs(dtVal, enVal, nextStart) : null;
-
         var rec = st.jobSessionLogs.find(function(x) {
           if (!x) return false;
           if (segId && String(x.id) === String(segId)) return true;
@@ -9414,32 +9408,10 @@ setTimeout(function(){
           return (!isNaN(baseMs) && !isNaN(xMs) && Math.abs(baseMs - xMs) < 1000 && (!jobId || x.jobId === jobId));
         });
 
-        if (!rec) {
-          rec = {
-            id: segId || ("jseg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
-            jobId: jobId,
-            userId: card.getAttribute("data-user-id") || "",
-            userName: card.getAttribute("data-user-name") || "Operator",
-            machineId: machId,
-            machineName: machName,
-            startedAt: nextStart,
-            endedAt: nextEnd,
-            breakMinutes: 0,
-            netHours: 0
-          };
-          st.jobSessionLogs.push(rec);
-        } else {
-          rec.startedAt = nextStart;
-          if (nextEnd !== null) rec.endedAt = nextEnd;
+        if (rec) {
           rec.machineId = machId;
           rec.machineName = machName;
         }
-        if (rec.startedAt && rec.endedAt && rec.endedAt >= rec.startedAt) {
-          var bMin = Number(rec.breakMinutes || 0);
-          rec.netHours = Number((Math.max(0, (rec.endedAt - rec.startedAt) / 60000 - bMin) / 60).toFixed(2));
-        }
-        card.setAttribute("data-orig-start", String(rec.startedAt));
-        if (rec.endedAt) card.setAttribute("data-orig-end", String(rec.endedAt));
         card.setAttribute("data-machine-id", machId);
         card.setAttribute("data-machine-name", machName);
         persistNow(st);
@@ -9450,8 +9422,8 @@ setTimeout(function(){
     if (ev.target.id === "w-add-ts-btn") {
       ev.preventDefault(); ev.stopPropagation();
       var st2 = getSt();
-      var job2 = getActiveJobFromDom(st2);
-      if (!st2 || !job2) return;
+      var found2 = findJobHubHostAndJob(st2);
+      if (!st2 || !found2 || !found2.job) return;
       if (!Array.isArray(st2.jobSessionLogs)) st2.jobSessionLogs = [];
       var uId = (document.getElementById("w-new-ts-user") && document.getElementById("w-new-ts-user").value) || "";
       var uObj = (Array.isArray(st2.users) ? st2.users.find(function(u) { return u && String(u.id) === String(uId); }) : null);
@@ -9464,7 +9436,7 @@ setTimeout(function(){
       var eMs = eStr ? combineDateTimeMs(dStr, eStr, sMs) : null;
       st2.jobSessionLogs.unshift({
         id: "jseg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        jobId: job2.id,
+        jobId: found2.job.id,
         userId: uId || (uObj ? uObj.id : "u_daniel"),
         userName: uObj ? uObj.name : "Daniel Roberts",
         machineId: mId,
@@ -9484,8 +9456,8 @@ setTimeout(function(){
     if (ev.target.id === "w-add-roll-btn") {
       ev.preventDefault(); ev.stopPropagation();
       var st3 = getSt();
-      var job3 = getActiveJobFromDom(st3);
-      if (!st3 || !job3) return;
+      var found3 = findJobHubHostAndJob(st3);
+      if (!st3 || !found3 || !found3.job) return;
       if (!Array.isArray(st3.loadLogs)) st3.loadLogs = [];
       var ruId = (document.getElementById("w-new-roll-user") && document.getElementById("w-new-roll-user").value) || "";
       var ruObj = (Array.isArray(st3.users) ? st3.users.find(function(u) { return u && String(u.id) === String(ruId); }) : null);
@@ -9498,9 +9470,9 @@ setTimeout(function(){
       var trlCount = parseInt((document.getElementById("w-new-roll-trailers") && document.getElementById("w-new-roll-trailers").value) || "0", 10) || 0;
       st3.loadLogs.unshift({
         id: "ld_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-        jobId: job3.id,
-        jobTitle: job3.title,
-        clientId: job3.clientId || "",
+        jobId: found3.job.id,
+        jobTitle: found3.job.title,
+        clientId: found3.job.clientId || "",
         quarryId: "",
         quarryName: qName,
         productId: "",
@@ -9554,9 +9526,7 @@ setTimeout(function(){
       var jobId2 = card2.getAttribute("data-job-id") || "";
       var origStart2 = card2.getAttribute("data-orig-start") || "";
       var userName2 = card2.getAttribute("data-user-name") || "Timestamp";
-      var sTime2 = (card2.querySelector(".w-edit-start") && card2.querySelector(".w-edit-start").value) || "";
-      var eTime2 = (card2.querySelector(".w-edit-end") && card2.querySelector(".w-edit-end").value) || "";
-      openDeleteConfirmModal(userName2 + (sTime2 ? (" • " + sTime2 + (eTime2 ? " - " + eTime2 : "")) : ""), function() {
+      openDeleteConfirmModal(userName2, function() {
         var st5 = getSt();
         if (!st5 || !Array.isArray(st5.jobSessionLogs)) return;
         var origMs = Number(origStart2) || Date.parse(origStart2);
