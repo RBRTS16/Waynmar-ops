@@ -4656,6 +4656,8 @@
           renderCurrentTab();
         } else if (act === 'pull-firebase') {
           pullStateFromFirestore();
+        } else if (act === 'restore-vault-backup') {
+          if (typeof window.waynmarRestoreFromVault === 'function') window.waynmarRestoreFromVault();
         }
       });
 
@@ -8634,8 +8636,8 @@ setTimeout(function(){
 <!-- WAYNMAR_DATA_GUARD_START -->
 <script id="waynmar-data-guard-js">
 (function() {
-  if (window.__waynmarVaultGuardV3) return;
-  window.__waynmarVaultGuardV3 = true;
+  if (window.__waynmarVaultGuardV4) return;
+  window.__waynmarVaultGuardV4 = true;
 
   var ROLLING_KEY = "waynmar_rolling_backups_v2";
   var PRIMARY_BACKUP_KEY = "waynmar_ts_backup_v1";
@@ -8767,7 +8769,7 @@ setTimeout(function(){
         if (!Array.isArray(arr)) arr = [];
         if (!arr[0] || arr[0].json !== jsonStr) {
           arr.unshift({ ts: now, iso: new Date(now).toISOString(), score: score, json: jsonStr });
-          if (arr.length > 30) arr = arr.slice(0, 30);
+          if (arr.length > 40) arr = arr.slice(0, 40);
           localStorage.setItem(ROLLING_KEY, JSON.stringify(arr));
         }
       }
@@ -8777,7 +8779,7 @@ setTimeout(function(){
       writeIndexedDbVault(now, score, jsonStr);
     }
 
-    if (forceAll || changed || (now - LAST_DISK_AT) >= 5000) {
+    if (forceAll || changed || (now - LAST_DISK_AT) >= 4000) {
       LAST_DISK_AT = now;
       try {
         if (window.WaynmarBackupBridge && typeof window.WaynmarBackupBridge.writeStateBackup === "function") {
@@ -8786,16 +8788,25 @@ setTimeout(function(){
       } catch (_) {}
     }
 
-    if ((changed && (now - LAST_RTDB_AT) >= 15000) || forceAll) {
+    if ((changed && (now - LAST_RTDB_AT) >= 12000) || forceAll) {
       LAST_RTDB_AT = now;
       pushRealtimeDbBackup(st, now, score, jsonStr);
     }
   }
 
-  async function collectAllVaultSnapshots() {
+  function collectSyncSnapshots() {
     var list = [];
-
-    // 1. Native Disk latest backup
+    var cur = getLiveState();
+    if (cur) {
+      list.push({
+        id: "live_now",
+        source: "Current Active Session",
+        ts: Date.now(),
+        label: new Date().toLocaleString() + " (Current)",
+        score: countRecords(cur),
+        obj: JSON.parse(JSON.stringify(cur))
+      });
+    }
     try {
       if (window.WaynmarBackupBridge && typeof window.WaynmarBackupBridge.readLatestBackup === "function") {
         var dRaw = window.WaynmarBackupBridge.readLatestBackup();
@@ -8804,7 +8815,7 @@ setTimeout(function(){
           list.push({
             id: "disk_latest",
             source: "Phone Disk (/sdcard/Download/WaynmarOps)",
-            ts: Date.now(),
+            ts: Date.now() - 1000,
             label: "Latest Disk Snapshot",
             score: countRecords(dObj),
             obj: dObj
@@ -8812,24 +8823,20 @@ setTimeout(function(){
         }
       }
     } catch (_) {}
-
-    // 2. Primary localStorage snapshot
     try {
       var pRaw = localStorage.getItem(PRIMARY_BACKUP_KEY);
       if (pRaw) {
         var pObj = JSON.parse(pRaw);
         list.push({
           id: "ls_primary",
-          source: "Local Backup Key",
-          ts: Date.now() - 1000,
+          source: "Local Backup Slot",
+          ts: Date.now() - 2000,
           label: "Primary Backup Snapshot",
           score: countRecords(pObj),
           obj: pObj
         });
       }
     } catch (_) {}
-
-    // 3. Rolling localStorage snapshots
     try {
       var rArr = JSON.parse(localStorage.getItem(ROLLING_KEY) || "[]");
       if (Array.isArray(rArr)) {
@@ -8839,8 +8846,8 @@ setTimeout(function(){
               var o = JSON.parse(item.json);
               list.push({
                 id: "ls_roll_" + idx,
-                source: "Rolling Local Log",
-                ts: item.ts || (Date.now() - (idx + 2) * 3000),
+                source: "Rolling Local Backup",
+                ts: item.ts || (Date.now() - (idx + 3) * 3000),
                 label: new Date(item.ts || Date.now()).toLocaleString(),
                 score: countRecords(o),
                 obj: o
@@ -8850,95 +8857,62 @@ setTimeout(function(){
         });
       }
     } catch (_) {}
-
-    // 4. IndexedDB snapshots
-    try {
-      if (window.indexedDB) {
-        var idbRows = await new Promise(function(resolve) {
-          var req = indexedDB.open("WaynmarVaultDB", 1);
-          req.onerror = function() { resolve([]); };
-          req.onsuccess = function(ev) {
-            var db = ev.target.result;
-            if (!db.objectStoreNames.contains("snapshots")) return resolve([]);
-            var tx = db.transaction(["snapshots"], "readonly");
-            var g = tx.objectStore("snapshots").getAll();
-            g.onsuccess = function() { resolve(g.result || []); };
-            g.onerror = function() { resolve([]); };
-          };
-        });
-        idbRows.forEach(function(row, i) {
-          if (row && row.json) {
-            try {
-              var o2 = JSON.parse(row.json);
-              list.push({
-                id: "idb_" + (row.ts || i),
-                source: "IndexedDB Vault",
-                ts: row.ts || Date.now(),
-                label: new Date(row.ts || Date.now()).toLocaleString(),
-                score: countRecords(o2),
-                obj: o2
-              });
-            } catch (_) {}
-          }
-        });
-      }
-    } catch (_) {}
-
-    // 5. Firebase Realtime Database backup history
-    try {
-      var cur = getLiveState();
-      var cfg = cur && cur.firebaseConfig;
-      if (cfg && cfg.databaseURL && cfg.apiKey) {
-        var base = String(cfg.databaseURL).replace(/\/+$/, "");
-        var k = encodeURIComponent(cfg.apiKey);
-        var rLatest = await fetch(base + "/waynmar_vault_backups/latest_verified.json?key=" + k);
-        if (rLatest.ok) {
-          var w = await rLatest.json();
-          if (w && w.payload) {
-            var o3 = JSON.parse(w.payload);
-            list.push({
-              id: "rtdb_latest",
-              source: "Firebase RTDB Cloud",
-              ts: w.ts || Date.now(),
-              label: new Date(w.ts || Date.now()).toLocaleString(),
-              score: countRecords(o3),
-              obj: o3
-            });
-          }
-        }
-        var rTree = await fetch(base + "/waynmar_vault_backups.json?key=" + k);
-        if (rTree.ok) {
-          var tree = await rTree.json();
-          if (tree && typeof tree === "object") {
-            Object.keys(tree).forEach(function(dayKey) {
-              if (dayKey === "latest_verified") return;
-              var dayBucket = tree[dayKey];
-              if (dayBucket && typeof dayBucket === "object") {
-                Object.keys(dayBucket).forEach(function(tsKey) {
-                  var entry = dayBucket[tsKey];
-                  if (entry && entry.payload) {
-                    try {
-                      var o4 = JSON.parse(entry.payload);
-                      list.push({
-                        id: "rtdb_" + dayKey + "_" + tsKey,
-                        source: "RTDB History (" + dayKey + ")",
-                        ts: Number(entry.ts || tsKey) || Date.now(),
-                        label: new Date(Number(entry.ts || tsKey) || Date.now()).toLocaleString(),
-                        score: countRecords(o4),
-                        obj: o4
-                      });
-                    } catch (_) {}
-                  }
-                });
-              }
-            });
-          }
-        }
-      }
-    } catch (_) {}
-
-    list.sort(function(a, b) { return (b.ts || 0) - (a.ts || 0); });
     return list;
+  }
+
+  function closeVaultOverlay() {
+    var ov = document.getElementById("waynmar-vault-overlay");
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  function openVaultOverlay(snaps) {
+    closeVaultOverlay();
+    window.__waynmarVaultSnapshots = snaps;
+    var ov = document.createElement("div");
+    ov.id = "waynmar-vault-overlay";
+    ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(13,16,20,0.82);display:flex;align-items:center;justify-content:center;padding:14px;";
+
+    var card = document.createElement("div");
+    card.style.cssText = "width:100%;max-width:460px;max-height:80vh;background:#FFFFFF;color:#0F172A;border:3px solid #FFCD11;border-radius:4px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,0.5);";
+
+    var hdr = document.createElement("div");
+    hdr.style.cssText = "background:#0D1014;color:#FFFFFF;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;";
+    hdr.innerHTML = '<div style="font-weight:900;font-size:13px;letter-spacing:0.4px;color:#FFCD11;">BACKUP VAULT — TIMESTAMPED LOGS</div>';
+    var xBtn = document.createElement("button");
+    xBtn.type = "button";
+    xBtn.textContent = "CLOSE";
+    xBtn.style.cssText = "padding:6px 10px;background:#DC2626;color:#FFFFFF;border:none;border-radius:2px;font-weight:800;font-size:11px;cursor:pointer;";
+    xBtn.onclick = closeVaultOverlay;
+    hdr.appendChild(xBtn);
+    card.appendChild(hdr);
+
+    var body = document.createElement("div");
+    body.style.cssText = "padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;";
+
+    snaps.forEach(function(s, i) {
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #CBD5E1;border-radius:4px;background:#F8FAFC;";
+
+      var info = document.createElement("div");
+      info.innerHTML = '<div style="font-weight:800;font-size:12px;color:#0F172A;">' + (s.label || "Snapshot") + '</div>' +
+        '<div style="font-size:11px;color:#475569;">' + (s.source || "") + ' • ' + (s.score || 0) + ' records</div>';
+
+      var actBtn = document.createElement("button");
+      actBtn.type = "button";
+      actBtn.textContent = "FORCE RESTORE";
+      actBtn.style.cssText = "padding:8px 11px;background:#DC2626;color:#FFFFFF;border:none;border-radius:3px;font-weight:800;font-size:11px;cursor:pointer;flex-shrink:0;";
+      actBtn.onclick = function() {
+        window.__waynmarForceOverrideSnapshotByIndex(i);
+      };
+
+      row.appendChild(info);
+      row.appendChild(actBtn);
+      body.appendChild(row);
+    });
+
+    card.appendChild(body);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
   }
 
   function notifyAllDevicesRestored(labelText) {
@@ -8965,10 +8939,7 @@ setTimeout(function(){
   window.__waynmarForceOverrideSnapshotByIndex = async function(idx) {
     var snaps = window.__waynmarVaultSnapshots || [];
     var chosen = snaps[idx];
-    if (!chosen || !chosen.obj) {
-      if (typeof toast === "function") toast("Snapshot not found", "err");
-      return;
-    }
+    if (!chosen || !chosen.obj) return;
     ALLOW_FORCE_RESTORE = true;
     var current = getLiveState() || {};
     var merged = safeMergeState(current, chosen.obj);
@@ -8985,8 +8956,6 @@ setTimeout(function(){
       }
       localStorage.setItem(PRIMARY_BACKUP_KEY, jsonStr);
     } catch (_) {}
-
-    // Force-override to Firestore live_state and Firebase RTDB
     try {
       if (typeof pushStateToFirestore === "function") {
         await pushStateToFirestore();
@@ -8995,36 +8964,43 @@ setTimeout(function(){
     try {
       pushRealtimeDbBackup(updated, Date.now(), countRecords(updated), jsonStr);
     } catch (_) {}
-
     ALLOW_FORCE_RESTORE = false;
-    if (typeof closeModal === "function") closeModal();
+    closeVaultOverlay();
     if (typeof renderCurrentTab === "function") renderCurrentTab();
-    if (typeof toast === "function") toast("Force-restored to cloud & all devices. Check your session.");
+    if (typeof toast === "function") toast("Restored to cloud & all devices — check your session.");
   };
 
-  window.waynmarRestoreFromVault = async function() {
-    var snaps = await collectAllVaultSnapshots();
-    window.__waynmarVaultSnapshots = snaps;
-    if (!snaps || snaps.length === 0) {
-      if (typeof openModal === "function") {
-        openModal("Backup Vault History", '<div style="font-size:13px;color:#475569;">No backup snapshots found yet in Disk, LocalStorage, IndexedDB, or Firebase RTDB. Any changes saved now are backed up every few seconds.</div>');
-      }
+  window.waynmarRestoreFromVault = function() {
+    var snaps = collectSyncSnapshots();
+    openVaultOverlay(snaps);
+  };
+
+  function injectVaultRestoreButton() {
+    var expBtn = document.querySelector('[data-action="dev-export-json"]');
+    if (!expBtn || !expBtn.parentNode) return;
+    var existing = document.getElementById("waynmar-vault-restore-btn");
+    if (existing) {
+      existing.setAttribute("data-action", "restore-vault-backup");
       return;
     }
-    var rowsHtml = snaps.map(function(s, i) {
-      var recCount = s.score || 0;
-      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #CBD5E1;border-radius:4px;background:#F8FAFC;">' +
-        '<div>' +
-          '<div style="font-weight:800;font-size:12px;color:#0F172A;">' + (s.label || "Snapshot") + '</div>' +
-          '<div style="font-size:11px;color:#475569;">' + (s.source || "") + ' • ' + recCount + ' records</div>' +
-        '</div>' +
-        '<button type="button" onclick="window.__waynmarForceOverrideSnapshotByIndex(' + i + ')" style="padding:8px 11px;background:#DC2626;color:#FFFFFF;border:none;border-radius:3px;font-weight:800;font-size:11px;cursor:pointer;">FORCE RESTORE</button>' +
-      '</div>';
-    }).join("");
-    if (typeof openModal === "function") {
-      openModal("Select Timestamped Backup to Force-Restore", '<div style="display:flex;flex-direction:column;gap:8px;max-height:65vh;overflow-y:auto;">' + rowsHtml + '</div>');
-    }
-  };
+    var btn = document.createElement("button");
+    btn.id = "waynmar-vault-restore-btn";
+    btn.type = "button";
+    btn.setAttribute("data-action", "restore-vault-backup");
+    btn.className = expBtn.className || "ind-btn";
+    btn.style.cssText = "padding:9px 12px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;";
+    btn.textContent = "RESTORE VAULT BACKUP";
+    btn.onclick = function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.waynmarRestoreFromVault();
+    };
+    expBtn.parentNode.insertBefore(btn, expBtn.nextSibling);
+  }
+
+  function bindRestoreButton() {
+    injectVaultRestoreButton();
+  }
 
   if (typeof saveAppState === "function") {
     var origSave = saveAppState;
@@ -9070,35 +9046,14 @@ setTimeout(function(){
     };
   }
 
-  function injectVaultRestoreButton() {
-    if (document.getElementById("waynmar-vault-restore-btn")) return;
-    var expBtn = document.querySelector('[data-action="dev-export-json"]');
-    if (!expBtn || !expBtn.parentNode) return;
-    var btn = document.createElement("button");
-    btn.id = "waynmar-vault-restore-btn";
-    btn.type = "button";
-    btn.className = expBtn.className || "ind-btn";
-    btn.style.cssText = "padding:9px 12px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;";
-    btn.textContent = "RESTORE VAULT BACKUP";
-    btn.addEventListener("click", function(ev) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (typeof window.waynmarRestoreFromVault === "function") {
-        window.waynmarRestoreFromVault();
-      }
-    }, true);
-    expBtn.parentNode.insertBefore(btn, expBtn.nextSibling);
-  }
-  function bindRestoreButton() { injectVaultRestoreButton(); }
-
+  setTimeout(bindRestoreButton, 200);
   setInterval(function() {
     var cur = getLiveState();
     if (cur && countRecords(cur) > 0) {
       persistAllVaultLayers(cur, false);
     }
-    injectVaultRestoreButton();
+    bindRestoreButton();
   }, 3000);
-  setTimeout(bindRestoreButton, 400);
 })();
 </script>
 <!-- WAYNMAR_DATA_GUARD_END -->
