@@ -9112,5 +9112,38 @@ setTimeout(function(){
 
 
 
+<!-- WAYNMAR_SHIFT_PICKER_START -->
+<script>(function(){
+if(window.__waynmarShiftPicker)return;window.__waynmarShiftPicker=true;
+function normDate(v){if(!v)return '';var s=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;var d=new Date(typeof v==='number'?v:Date.parse(s));if(isNaN(d.getTime()))return '';return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function hmStr(v){if(!v&&v!==0)return '';var d=new Date(typeof v==='number'?v:Date.parse(v));if(isNaN(d.getTime()))return '';var h=d.getHours(),m=d.getMinutes();return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+function collectDayEntries(uid,dateStr){if(typeof state==='undefined'||!state)return[];var out=[];var arrays=[state.jobSessionLogs,state.shifts,state.timeLogs,state.clockLogs,state.entries];
+arrays.forEach(function(arr){if(!Array.isArray(arr))return;arr.forEach(function(it,idx){if(!it)return;var uMatch=!uid||String(it.userId||it.empId||it.employeeId||'')===String(uid);if(!uMatch)return;
+var rawD=it.date||it.day||it.workDate||(it.startedAt?normDate(it.startedAt):'')||(it.start?normDate(it.start):'');
+if(normDate(rawD)!==dateStr)return;
+var st=it.startTime||it.clockIn||hmStr(it.startedAt||it.start)||'';
+var fn=it.endTime||it.finishTime||it.clockOut||hmStr(it.endedAt||it.end)||'';
+var ln=Number(it.lunchMinutes||it.breakMinutes||0);
+var nh=it.netHours!=null?Number(it.netHours):0;
+var lbl=(st||'??:??')+'-'+(fn||'??:??')+' ('+ln+'m lunch) · '+nh.toFixed(2)+'h';
+out.push({ref:it,arr:arr,idx:idx,label:lbl,start:st,finish:fn,lunch:ln,net:nh});});});return out;}
+function applyEntryToForm(modal,en){if(!modal||!en)return;var sels=modal.querySelectorAll('select');var inps=modal.querySelectorAll('input[type="number"],input[type="text"]');
+if(sels[0]&&en.start){for(var i=0;i<sels[0].options.length;i++){var o=sels[0].options[i];if(o.value===en.start||o.textContent.trim().toLowerCase()===en.start.toLowerCase()){sels[0].selectedIndex=i;sels[0].dispatchEvent(new Event('change',{bubbles:true}));break;}}}
+if(sels[1]&&en.finish){for(var j=0;j<sels[1].options.length;j++){var o2=sels[1].options[j];if(o2.value===en.finish||o2.textContent.trim().toLowerCase()===en.finish.toLowerCase()){sels[1].selectedIndex=j;sels[1].dispatchEvent(new Event('change',{bubbles:true}));break;}}}
+if(inps[0])inps[0].value=String(en.lunch||0);if(inps[1])inps[1].value=Number(en.net||0).toFixed(2);}
+function attachPicker(){var title=document.getElementById('modal-title');if(!title)return;var txt=title.textContent||'';if(txt.toUpperCase().indexOf('SHIFT EDIT')===-1)return;
+var modal=title.closest('.modal-card,[role="dialog"]')||title.parentElement;if(!modal||modal.querySelector('#wm-day-entry-pick'))return;
+var m=txt.match(/(\d{4}-\d{2}-\d{2})/);var dateStr=m?m[1]:'';var uid=(typeof selectedPayrollUserId!=='undefined'&&selectedPayrollUserId)||(typeof currentUser==='function'&&currentUser()&&currentUser().id)||'';
+var entries=collectDayEntries(uid,dateStr);if(entries.length<=1)return;
+var wrap=document.createElement('div');wrap.style.cssText='margin-bottom:10px;padding:8px 10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;';
+var lab=document.createElement('div');lab.textContent='ENTRY ON '+dateStr+' ('+entries.length+')';lab.style.cssText='font-size:10px;font-weight:800;color:#334155;margin-bottom:4px;';
+var sel=document.createElement('select');sel.id='wm-day-entry-pick';sel.className='ind-input';sel.style.cssText='width:100%;padding:7px 8px;font-size:12px;font-weight:700;';
+entries.forEach(function(e,i){var op=document.createElement('option');op.value=String(i);op.textContent='#'+(i+1)+' · '+e.label;sel.appendChild(op);});
+wrap.appendChild(lab);wrap.appendChild(sel);var body=title.parentElement.nextElementSibling||modal;body.insertBefore(wrap,body.firstChild);
+sel.addEventListener('change',function(){var chosen=entries[Number(sel.value)||0];applyEntryToForm(modal,chosen);});
+modal.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest('button');if(!t)return;if((t.textContent||'').toUpperCase().indexOf('SUBMIT')!==-1){var chosen=entries[Number(sel.value)||0];if(chosen&&chosen.ref){var inps=modal.querySelectorAll('input[type="number"],input[type="text"]');var sels=modal.querySelectorAll('select');if(sels[0])chosen.ref.startTime=sels[0].value;if(sels[1])chosen.ref.endTime=sels[1].value;if(inps[0])chosen.ref.lunchMinutes=Number(inps[0].value||0);if(inps[1])chosen.ref.netHours=Number(inps[1].value||0);if(typeof saveAppState==='function')saveAppState();if(typeof renderCurrentTab==='function')renderCurrentTab();}}});}
+new MutationObserver(attachPicker).observe(document.body,{childList:true,subtree:true});setTimeout(attachPicker,150);
+})();</script>
+<!-- WAYNMAR_SHIFT_PICKER_END -->
 </body>
 </html>
