@@ -9017,11 +9017,12 @@ setTimeout(function(){
 
 
 
+
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_START -->
 <script id="waynmar-jobhub-clean-edit-js">
 (function() {
-  if (window.__waynmarCleanJobHubEdit) return;
-  window.__waynmarCleanJobHubEdit = true;
+  if (window.__waynmarCleanJobHubEditGated) return;
+  window.__waynmarCleanJobHubEditGated = true;
 
   function getSt() {
     if (typeof window.__waynmarGetState === 'function') {
@@ -9059,12 +9060,13 @@ setTimeout(function(){
     } catch (_) {}
   }
 
-  function rerenderNow() {
-    if (typeof window.__waynmarRenderTab === 'function') {
-      try { window.__waynmarRenderTab(); } catch (_) {}
+  function refreshJobHubEdit() {
+    if (typeof openJobHubId === 'string' && openJobHubId && typeof openJobHubModal === 'function') {
+      openJobHubModal(openJobHubId, 'edit');
     } else if (typeof renderCurrentTab === 'function') {
-      try { renderCurrentTab(); } catch (_) {}
+      renderCurrentTab();
     }
+    setTimeout(syncEditTabView, 60);
   }
 
   function escHtml(v) {
@@ -9140,28 +9142,17 @@ setTimeout(function(){
     return new Date(y, m, day, hh, mm, 0, 0).getTime();
   }
 
-  function isEditTabActiveAndFindHost(st) {
-    if (!st || !Array.isArray(st.jobs) || st.jobs.length === 0) return null;
-    var nodes = Array.prototype.slice.call(document.querySelectorAll('div, section, article'));
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!el || !el.textContent || el.offsetHeight < 40) continue;
-      if (el.textContent.indexOf('EDIT TIMESTAMPS (HH:MM)') !== -1 && el.textContent.indexOf('ROLL-UP SUMMARY') !== -1) {
-        var modalRoot = (el.closest ? el.closest('[role="dialog"], .modal-card, .ind-modal') : null) || document.body;
-        var rootTxt = (modalRoot && modalRoot.innerText) ? modalRoot.innerText.toUpperCase() : '';
-        var matchedJob = null;
-        for (var j = 0; j < st.jobs.length; j++) {
-          var jb = st.jobs[j];
-          if (jb && jb.title && rootTxt.indexOf(String(jb.title).toUpperCase()) !== -1) {
-            matchedJob = jb;
-            break;
-          }
-        }
-        if (!matchedJob) matchedJob = st.jobs[0];
-        return { host: el, job: matchedJob };
-      }
-    }
-    return null;
+  function getActiveEditContext(st) {
+    var backdrop = document.getElementById('modal-backdrop');
+    var modalBody = document.getElementById('modal-body');
+    if (!backdrop || !modalBody || backdrop.classList.contains('hidden')) return null;
+    if (typeof jobHubSectionTab !== 'string' || jobHubSectionTab !== 'edit') return null;
+    if (!st || !Array.isArray(st.jobs)) return null;
+    var jid = (typeof openJobHubId === 'string' && openJobHubId) ? openJobHubId : '';
+    var job = jid ? st.jobs.find(function(j) { return j && String(j.id) === String(jid); }) : null;
+    if (!job) return null;
+    if (modalBody.textContent.indexOf('EDIT TIMESTAMPS (HH:MM)') === -1) return null;
+    return { host: modalBody, job: job };
   }
 
   function buildVehicleOptionsHtml(st, selectedId) {
@@ -9264,8 +9255,7 @@ setTimeout(function(){
         loggedAt: new Date(combineDateTimeMs(dStr, sStr, Date.now())).toISOString()
       });
       persistNow(st);
-      rerenderNow();
-      setTimeout(syncEditTabView, 80);
+      refreshJobHubEdit();
       if (typeof toast === 'function') toast('Roll-up added');
     } else {
       if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
@@ -9284,22 +9274,21 @@ setTimeout(function(){
         netHours: (eMs && eMs >= sMs) ? Number(((eMs - sMs) / 3600000).toFixed(2)) : 0
       });
       persistNow(st);
-      rerenderNow();
-      setTimeout(syncEditTabView, 80);
+      refreshJobHubEdit();
       if (typeof toast === 'function') toast('Timestamp added');
     }
   }
 
   function syncEditTabView() {
     var st = getSt();
-    var found = isEditTabActiveAndFindHost(st);
+    var ctx = getActiveEditContext(st);
     var existingPanel = document.getElementById('w-jobhub-manual-panel');
-    if (!found || !found.host || !found.job) {
+    if (!ctx) {
       if (existingPanel && existingPanel.parentNode) existingPanel.parentNode.removeChild(existingPanel);
       return;
     }
-    var hostContainer = found.host;
-    var job = found.job;
+    var hostContainer = ctx.host;
+    var job = ctx.job;
     if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
     if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
 
@@ -9337,7 +9326,8 @@ setTimeout(function(){
       existingPanel.parentNode.removeChild(existingPanel);
       existingPanel = null;
     }
-    if (existingPanel) return;
+    if (existingPanel && existingPanel.parentElement === hostContainer) return;
+    if (existingPanel && existingPanel.parentNode) existingPanel.parentNode.removeChild(existingPanel);
 
     var jobLoads = st.loadLogs.filter(function(l) { return l && l.jobId === job.id; });
     var panel = document.createElement('div');
@@ -9402,6 +9392,10 @@ setTimeout(function(){
     var t = (ev && ev.target && ev.target.closest) ? ev.target : null;
     if (!t) return;
 
+    if (t.closest('[data-action="hub-subtab"]') || t.closest('[data-wch-act="close"]') || t.closest('#modal-backdrop')) {
+      setTimeout(syncEditTabView, 50);
+    }
+
     var saveBtn = t.closest('[data-action="save-master-ts"]');
     if (saveBtn) {
       var card = saveBtn.closest('.w-edit-ts-card');
@@ -9447,8 +9441,7 @@ setTimeout(function(){
           recL.machineId = vIn;
           recL.machineName = vObj ? ((vObj.fleetNo ? vObj.fleetNo + ' — ' : '') + (vObj.model || vObj.make || vObj.id)) : '';
           persistNow(st4);
-          rerenderNow();
-          setTimeout(syncEditTabView, 80);
+          refreshJobHubEdit();
           if (typeof toast === 'function') toast('Roll-up updated');
         }
       }
@@ -9476,8 +9469,7 @@ setTimeout(function(){
           return (!(!isNaN(origMs) && !isNaN(xMs) && Math.abs(origMs - xMs) < 1000 && (!jobId2 || x.jobId === jobId2)));
         });
         persistNow(st5);
-        rerenderNow();
-        setTimeout(syncEditTabView, 80);
+        refreshJobHubEdit();
         if (typeof toast === 'function') toast('Timestamp deleted');
       });
       return;
@@ -9498,15 +9490,14 @@ setTimeout(function(){
         if (!curSt || !Array.isArray(curSt.loadLogs)) return;
         curSt.loadLogs = curSt.loadLogs.filter(function(x) { return x && String(x.id) !== String(lId2); });
         persistNow(curSt);
-        rerenderNow();
-        setTimeout(syncEditTabView, 80);
+        refreshJobHubEdit();
         if (typeof toast === 'function') toast('Roll-up deleted');
       });
       return;
     }
   }, true);
 
-  setInterval(syncEditTabView, 600);
+  setInterval(syncEditTabView, 800);
 })();
 </script>
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_END -->
