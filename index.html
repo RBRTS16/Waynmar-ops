@@ -9060,11 +9060,12 @@ setTimeout(function(){
 
 
 
+
 <!-- WAYNMAR_JOBHUB_ROLLUPS_TS_START -->
 <script id="waynmar-jobhub-rollups-ts-js">
 (function() {
-  if (window.__waynmarJobHubRollupsTsFinal) return;
-  window.__waynmarJobHubRollupsTsFinal = true;
+  if (window.__waynmarJobHubRollupsTsSingle) return;
+  window.__waynmarJobHubRollupsTsSingle = true;
 
   function getSt() {
     if (typeof window.__waynmarGetState === 'function') {
@@ -9138,13 +9139,10 @@ setTimeout(function(){
     var s = String(raw).trim();
     var c1 = s.indexOf(':');
     if (c1 === -1) return '';
-    var hPart = s.slice(0, c1).trim();
-    var rest = s.slice(c1 + 1).trim();
-    var mPart = rest.slice(0, 2);
-    var hh = parseInt(hPart, 10);
-    var mm = parseInt(mPart, 10);
+    var hh = parseInt(s.slice(0, c1).trim(), 10);
+    var mm = parseInt(s.slice(c1 + 1).trim().slice(0, 2), 10);
     if (isNaN(hh) || isNaN(mm) || mm < 0 || mm > 59) return '';
-    var lower = rest.toLowerCase();
+    var lower = s.toLowerCase();
     if (lower.indexOf('pm') !== -1 && hh < 12) hh += 12;
     if (lower.indexOf('am') !== -1 && hh === 12) hh = 0;
     if (hh < 0 || hh > 23) return '';
@@ -9214,25 +9212,13 @@ setTimeout(function(){
 
   function buildVehicleOptionsHtml(st, selectedId) {
     var machines = (st && Array.isArray(st.machines)) ? st.machines : [];
-    var opts = ['<option value="">Unassigned / No Vehicle</option>'];
+    var opts = ['<option value="">Select Vehicle</option>'];
     machines.forEach(function(m) {
       if (!m) return;
       var lbl = (m.fleetNo ? m.fleetNo + ' — ' : '') + (m.model || m.make || m.id);
       var sel = (selectedId && String(selectedId) === String(m.id)) ? ' selected="selected"' : '';
       opts.push('<option value="' + escHtml(m.id) + '"' + sel + '>' + escHtml(lbl) + '</option>');
     });
-    return opts.join('');
-  }
-
-  function buildUserOptionsHtml(st, selectedId) {
-    var users = (st && Array.isArray(st.users)) ? st.users : [];
-    var opts = [];
-    users.forEach(function(u) {
-      if (!u) return;
-      var sel = (selectedId && String(selectedId) === String(u.id)) ? ' selected="selected"' : '';
-      opts.push('<option value="' + escHtml(u.id) + '"' + sel + '>' + escHtml(u.name || u.id) + '</option>');
-    });
-    if (opts.length === 0) opts.push('<option value="u_daniel">Daniel Roberts</option>');
     return opts.join('');
   }
 
@@ -9287,82 +9273,67 @@ setTimeout(function(){
     document.body.appendChild(ov);
   }
 
-  function onAddManualTimestamp(job) {
+  function onSingleAdd(job) {
     var st = getSt();
     if (!st || !job) return;
-    if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
-    var uEl = document.getElementById('w-new-ts-user');
-    var vEl = document.getElementById('w-new-ts-veh');
-    var dEl = document.getElementById('w-new-ts-date');
-    var sEl = document.getElementById('w-new-ts-start');
-    var eEl = document.getElementById('w-new-ts-end');
-    var uId = uEl ? uEl.value : '';
-    var uObj = Array.isArray(st.users) ? st.users.find(function(u) { return u && String(u.id) === String(uId); }) : null;
-    var mId = vEl ? vEl.value : '';
-    var mObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(mId); }) : null;
-    var dStr = dEl ? dEl.value : toDateInput(Date.now());
-    var sStr = sEl ? sEl.value : '07:00';
-    var eStr = eEl ? eEl.value : '';
-    var sMs = combineDateTimeMs(dStr, sStr, Date.now());
-    var eMs = eStr ? combineDateTimeMs(dStr, eStr, sMs) : null;
-    st.jobSessionLogs.unshift({
-      id: 'jseg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      jobId: job.id,
-      userId: uId || (uObj ? uObj.id : 'u_daniel'),
-      userName: uObj ? uObj.name : 'Daniel Roberts',
-      machineId: mId,
-      machineName: mObj ? ((mObj.fleetNo ? mObj.fleetNo + ' — ' : '') + (mObj.model || mObj.make || mObj.id)) : 'Unassigned',
-      startedAt: sMs,
-      endedAt: eMs,
-      breakMinutes: 0,
-      netHours: (eMs && eMs >= sMs) ? Number(((eMs - sMs) / 3600000).toFixed(2)) : 0
-    });
-    persistNow(st);
-    rerenderNow();
-    setTimeout(decorateJobHubEditTab, 80);
-    if (typeof toast === 'function') toast('Added manual timestamp');
-  }
+    var kindEl = document.getElementById('w-add-kind');
+    var vehEl = document.getElementById('w-add-veh');
+    var dateEl = document.getElementById('w-add-date');
+    var startEl = document.getElementById('w-add-start');
+    var endEl = document.getElementById('w-add-end');
 
-  function onAddManualRollup(job) {
-    var st = getSt();
-    if (!st || !job) return;
-    if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
-    var uEl = document.getElementById('w-new-roll-user');
-    var vEl = document.getElementById('w-new-roll-veh');
-    var qEl = document.getElementById('w-new-roll-quarry');
-    var pEl = document.getElementById('w-new-roll-prod');
-    var dEl = document.getElementById('w-new-roll-date');
-    var tEl = document.getElementById('w-new-roll-time');
-    var trEl = document.getElementById('w-new-roll-trailers');
-    var ruId = uEl ? uEl.value : '';
-    var ruObj = Array.isArray(st.users) ? st.users.find(function(u) { return u && String(u.id) === String(ruId); }) : null;
-    var rmId = vEl ? vEl.value : '';
-    var rmObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(rmId); }) : null;
-    var qName = (qEl && qEl.value ? String(qEl.value).trim() : '') || 'Manual Roll-up';
-    var pName = (pEl && pEl.value ? String(pEl.value).trim() : '') || 'Material Load';
-    var rdStr = dEl ? dEl.value : toDateInput(Date.now());
-    var rtStr = tEl ? tEl.value : '08:00';
-    var trlCount = parseInt((trEl && trEl.value) || '0', 10) || 0;
-    st.loadLogs.unshift({
-      id: 'ld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-      jobId: job.id,
-      jobTitle: job.title,
-      clientId: job.clientId || '',
-      quarryId: '',
-      quarryName: qName,
-      productId: '',
-      productName: pName,
-      userId: ruId || (ruObj ? ruObj.id : 'u_daniel'),
-      userName: ruObj ? ruObj.name : 'Daniel Roberts',
-      machineId: rmId,
-      machineName: rmObj ? ((rmObj.fleetNo ? rmObj.fleetNo + ' — ' : '') + (rmObj.model || rmObj.make || rmObj.id)) : '',
-      trailerCount: trlCount,
-      loggedAt: new Date(combineDateTimeMs(rdStr, rtStr, Date.now())).toISOString()
-    });
-    persistNow(st);
-    rerenderNow();
-    setTimeout(decorateJobHubEditTab, 80);
-    if (typeof toast === 'function') toast('Added manual roll-up');
+    var kind = kindEl ? kindEl.value : 'timestamp';
+    var mId = vehEl ? vehEl.value : '';
+    var mObj = Array.isArray(st.machines) ? st.machines.find(function(m) { return m && String(m.id) === String(mId); }) : null;
+    var mName = mObj ? ((mObj.fleetNo ? mObj.fleetNo + ' — ' : '') + (mObj.model || mObj.make || mObj.id)) : '';
+    var uObj = (typeof currentUser === 'function' && currentUser()) ? currentUser() : ((st.users && st.users[0]) ? st.users[0] : { id: 'u_daniel', name: 'Daniel Roberts' });
+    var dStr = dateEl ? dateEl.value : toDateInput(Date.now());
+    var sStr = startEl ? startEl.value : '07:00';
+    var eStr = endEl ? endEl.value : '';
+
+    if (kind === 'rollup') {
+      if (!Array.isArray(st.loadLogs)) st.loadLogs = [];
+      st.loadLogs.unshift({
+        id: 'ld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        jobId: job.id,
+        jobTitle: job.title,
+        clientId: job.clientId || '',
+        quarryId: '',
+        quarryName: job.title || 'Job Roll-up',
+        productId: '',
+        productName: 'Roll-up',
+        userId: uObj.id,
+        userName: uObj.name,
+        machineId: mId,
+        machineName: mName,
+        trailerCount: 0,
+        loggedAt: new Date(combineDateTimeMs(dStr, sStr, Date.now())).toISOString()
+      });
+      persistNow(st);
+      rerenderNow();
+      setTimeout(decorateJobHubEditTab, 80);
+      if (typeof toast === 'function') toast('Roll-up added');
+    } else {
+      if (!Array.isArray(st.jobSessionLogs)) st.jobSessionLogs = [];
+      var sMs = combineDateTimeMs(dStr, sStr, Date.now());
+      var eMs = eStr ? combineDateTimeMs(dStr, eStr, sMs) : null;
+      st.jobSessionLogs.unshift({
+        id: 'jseg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        jobId: job.id,
+        userId: uObj.id,
+        userName: uObj.name,
+        machineId: mId,
+        machineName: mName || 'Unassigned',
+        startedAt: sMs,
+        endedAt: eMs,
+        breakMinutes: 0,
+        netHours: (eMs && eMs >= sMs) ? Number(((eMs - sMs) / 3600000).toFixed(2)) : 0
+      });
+      persistNow(st);
+      rerenderNow();
+      setTimeout(decorateJobHubEditTab, 80);
+      if (typeof toast === 'function') toast('Timestamp added');
+    }
   }
 
   function decorateJobHubEditTab() {
@@ -9399,7 +9370,7 @@ setTimeout(function(){
         var delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'ind-btn w-del-ts-btn';
-        delBtn.textContent = 'DELETE TIMESTAMP';
+        delBtn.textContent = 'DELETE';
         delBtn.style.cssText = 'width:100%;padding:7px 10px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;margin-top:6px;';
         card.appendChild(delBtn);
       }
@@ -9416,17 +9387,17 @@ setTimeout(function(){
     var panel = document.createElement('div');
     panel.id = 'w-jobhub-manual-panel';
     panel.setAttribute('data-w-job-id', job.id);
-    panel.style.cssText = 'margin-top:12px;display:flex;flex-direction:column;gap:12px;';
+    panel.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:10px;';
 
     var rollRowsHtml = jobLoads.length === 0
-      ? '<div class="ind-subcard" style="padding:9px 11px;font-size:12px;color:#64748B;">No roll-ups logged on this job yet.</div>'
+      ? ''
       : jobLoads.map(function(l, i) {
           var lDate = toDateInput(l.loggedAt || l.createdAt || Date.now());
           var lTime = toTimeInput(l.loggedAt || l.createdAt || Date.now()) || '08:00';
           return '<div class="ind-subcard w-edit-roll-card" data-load-id="' + escHtml(l.id) + '" data-job-id="' + escHtml(job.id) + '" style="padding:10px 12px;border-left:4px solid #0099B8;">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-              '<strong style="font-size:12px;">#' + (jobLoads.length - i) + ' • ' + escHtml(l.productName || 'Load') + '</strong>' +
-              '<span class="font-mono" style="font-size:11px;color:#00738A;">' + escHtml(l.quarryName || 'Quarry') + '</span>' +
+              '<strong style="font-size:12px;">Roll-up #' + (jobLoads.length - i) + '</strong>' +
+              '<span class="font-mono" style="font-size:11px;color:#00738A;">' + escHtml(l.machineName || 'No Vehicle') + '</span>' +
             '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
               '<input type="date" class="ind-input font-mono w-roll-date" value="' + escHtml(lDate) + '" style="padding:6px 8px;font-size:11px;" />' +
@@ -9436,63 +9407,39 @@ setTimeout(function(){
               buildVehicleOptionsHtml(st, l.machineId || '') +
             '</select>' +
             '<div style="display:flex;gap:6px;">' +
-              '<button type="button" class="ind-btn w-save-roll-btn" style="flex:1;padding:7px 10px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;">SAVE ROLL-UP</button>' +
+              '<button type="button" class="ind-btn w-save-roll-btn" style="flex:1;padding:7px 10px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;">SAVE</button>' +
               '<button type="button" class="ind-btn w-del-roll-btn" style="padding:7px 10px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;">DELETE</button>' +
             '</div>' +
           '</div>';
         }).join('');
 
     var todayIso = toDateInput(Date.now());
-    var defUser = (typeof currentUser === 'function' && currentUser()) ? currentUser().id : ((st.users && st.users[0]) ? st.users[0].id : 'u_daniel');
 
     panel.innerHTML =
-      '<div class="ind-subcard" style="padding:11px 12px;border-left:4px solid #FFCD11;">' +
-        '<div style="font-size:12px;font-weight:800;color:#0F172A;margin-bottom:8px;">ADD MANUAL TIMESTAMP TO JOB</div>' +
+      '<div class="ind-subcard" style="padding:10px 12px;border-left:4px solid #FFCD11;">' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
-          '<select id="w-new-ts-user" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildUserOptionsHtml(st, defUser) + '</select>' +
-          '<select id="w-new-ts-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, '') + '</select>' +
+          '<select id="w-add-kind" class="ind-input" style="padding:7px 8px;font-size:12px;font-weight:700;">' +
+            '<option value="timestamp">Timestamp</option>' +
+            '<option value="rollup">Roll-up</option>' +
+          '</select>' +
+          '<select id="w-add-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, '') + '</select>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px;">' +
-          '<input type="date" id="w-new-ts-date" class="ind-input font-mono" value="' + escHtml(todayIso) + '" style="padding:6px 8px;font-size:11px;" />' +
-          '<input type="time" id="w-new-ts-start" class="ind-input font-mono" value="07:00" style="padding:6px 8px;font-size:11px;" />' +
-          '<input type="time" id="w-new-ts-end" class="ind-input font-mono" value="15:30" style="padding:6px 8px;font-size:11px;" />' +
+          '<input type="date" id="w-add-date" class="ind-input font-mono" value="' + escHtml(todayIso) + '" style="padding:6px 8px;font-size:11px;" />' +
+          '<input type="time" id="w-add-start" class="ind-input font-mono" value="07:00" style="padding:6px 8px;font-size:11px;" />' +
+          '<input type="time" id="w-add-end" class="ind-input font-mono" value="15:30" style="padding:6px 8px;font-size:11px;" />' +
         '</div>' +
-        '<button type="button" id="w-add-ts-btn" class="ind-btn" style="width:100%;padding:8px 12px;background:#FFCD11;color:#0D1014;font-size:11px;font-weight:900;">+ ADD TIMESTAMP</button>' +
+        '<button type="button" id="w-single-add-btn" class="ind-btn" style="width:100%;padding:8px 12px;background:#FFCD11;color:#0D1014;font-size:11px;font-weight:900;">ADD</button>' +
       '</div>' +
-      '<div class="ind-subcard" style="padding:11px 12px;border-left:4px solid #0099B8;">' +
-        '<div style="font-size:12px;font-weight:800;color:#0F172A;margin-bottom:8px;">ADD MANUAL ROLL-UP (LOAD) TO JOB</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
-          '<select id="w-new-roll-user" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildUserOptionsHtml(st, defUser) + '</select>' +
-          '<select id="w-new-roll-veh" class="ind-input" style="padding:7px 8px;font-size:12px;">' + buildVehicleOptionsHtml(st, '') + '</select>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
-          '<input type="text" id="w-new-roll-quarry" class="ind-input" placeholder="Quarry / Source" style="padding:7px 8px;font-size:12px;" />' +
-          '<input type="text" id="w-new-roll-prod" class="ind-input" placeholder="Material / Roll-up" style="padding:7px 8px;font-size:12px;" />' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;margin-bottom:8px;">' +
-          '<input type="date" id="w-new-roll-date" class="ind-input font-mono" value="' + escHtml(todayIso) + '" style="padding:6px 8px;font-size:11px;" />' +
-          '<input type="time" id="w-new-roll-time" class="ind-input font-mono" value="08:00" style="padding:6px 8px;font-size:11px;" />' +
-          '<input type="number" id="w-new-roll-trailers" class="ind-input font-mono" min="0" max="5" value="0" placeholder="Trl" style="padding:6px 8px;font-size:11px;" />' +
-        '</div>' +
-        '<button type="button" id="w-add-roll-btn" class="ind-btn" style="width:100%;padding:8px 12px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:900;">+ ADD ROLL-UP</button>' +
-      '</div>' +
-      '<div><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;">EDIT ROLL-UPS (DATE, TIME &amp; VEHICLE)</div><div style="display:flex;flex-direction:column;gap:8px;">' + rollRowsHtml + '</div></div>';
+      (rollRowsHtml ? ('<div style="display:flex;flex-direction:column;gap:8px;">' + rollRowsHtml + '</div>') : '');
 
     hostContainer.appendChild(panel);
 
-    var addTsBtn = panel.querySelector('#w-add-ts-btn');
-    if (addTsBtn) {
-      addTsBtn.onclick = function(e) {
+    var addBtn = panel.querySelector('#w-single-add-btn');
+    if (addBtn) {
+      addBtn.onclick = function(e) {
         if (e) { e.preventDefault(); e.stopPropagation(); }
-        onAddManualTimestamp(job);
-      };
-    }
-
-    var addRollBtn = panel.querySelector('#w-add-roll-btn');
-    if (addRollBtn) {
-      addRollBtn.onclick = function(e) {
-        if (e) { e.preventDefault(); e.stopPropagation(); }
-        onAddManualRollup(job);
+        onSingleAdd(job);
       };
     }
   }
@@ -9591,7 +9538,7 @@ setTimeout(function(){
       var lId2 = rCard2.getAttribute('data-load-id') || '';
       var st6 = getSt();
       var recL2 = (st6 && Array.isArray(st6.loadLogs)) ? st6.loadLogs.find(function(x) { return x && String(x.id) === String(lId2); }) : null;
-      var desc2 = recL2 ? ((recL2.productName || 'Load') + (recL2.quarryName ? (' • ' + recL2.quarryName) : '') + (recL2.userName ? (' (' + recL2.userName + ')') : '')) : 'Selected roll-up record';
+      var desc2 = recL2 ? ((recL2.productName || 'Roll-up') + (recL2.machineName ? (' • ' + recL2.machineName) : '')) : 'Selected roll-up record';
       openDeleteConfirmModal(desc2, function() {
         var curSt = getSt();
         if (!curSt || !Array.isArray(curSt.loadLogs)) return;
