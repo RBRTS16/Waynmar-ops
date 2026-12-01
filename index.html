@@ -4178,6 +4178,7 @@
         } else if (act === 'open-job-hub') {
           openJobHubModal(el.getAttribute('data-id'), 'overview');
         } else if (act === 'hub-subtab') {
+          if (openJobHubId) openJobHubModal(openJobHubId, el.getAttribute('data-val'));
         } else if (act === 'jh-add-entry' || act === 'jh-save-ts' || act === 'jh-ask-del-ts' || act === 'jh-save-roll' || act === 'jh-ask-del-roll') {
           var pT = function (r) { if (!r) return null; var s = String(r).trim(), c = s.indexOf(':'); if (c === -1) return null; var hh = parseInt(s.slice(0, c), 10), mm = parseInt(s.slice(c + 1).slice(0, 2), 10); if (isNaN(hh) || isNaN(mm) || mm < 0 || mm > 59) return null; var lo = s.toLowerCase(); if (lo.includes('pm') && hh < 12) hh += 12; if (lo.includes('am') && hh === 12) hh = 0; return (hh >= 0 && hh <= 23) ? { hh: hh, mm: mm } : null; };
           var mkMs = function (ds, ts, fb) { var b = (fb && !isNaN(Number(fb))) ? new Date(Number(fb)) : new Date(); if (isNaN(b.getTime())) b = new Date(); var y = b.getFullYear(), m = b.getMonth(), dy = b.getDate(); if (ds) { var s = String(ds).trim(); if (s.length === 10 && s[4] === '-' && s[7] === '-') { var a = s.split('-'); y = +a[0]; m = +a[1] - 1; dy = +a[2]; } else if (s.includes('/')) { var b2 = s.split('/'); if (b2.length === 3) { dy = +b2[0]; m = +b2[1] - 1; y = +b2[2]; } } } var hh = b.getHours(), mm = b.getMinutes(), tp = pT(ts); if (tp) { hh = tp.hh; mm = tp.mm; } return new Date(y, m, dy, hh, mm, 0, 0).getTime(); };
