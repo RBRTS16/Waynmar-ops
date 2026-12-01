@@ -9139,5 +9139,31 @@ setTimeout(function(){
 
 
 
+<!-- WAYNMAR_MODERN_THEME_START -->
+<style id="wm-modern-theme">
+:root{--wm-radius-lg:14px;--wm-radius-md:10px;--wm-radius-sm:8px;--wm-surface:#FFFFFF;--wm-bg:#F1F5F9;--wm-border:#E2E8F0;--wm-shadow:0 4px 16px rgba(15,23,42,0.06);}
+body{background:var(--wm-bg)!important;color:#0F172A!important;}
+body,button,input,select,textarea,.ind-btn,.ind-input,.badge-chip,.font-display{font-family:'Rajdhani','Chakra Petch','Oswald','Arial Narrow','Inter',system-ui,-apple-system,sans-serif!important;letter-spacing:0.03em;}
+.font-mono{font-family:'JetBrains Mono','Roboto Mono','SFMono-Regular',ui-monospace,monospace!important;}
+.ind-card,.ind-subcard,.modal-card,[role="dialog"]{border-radius:var(--wm-radius-lg)!important;border:1px solid var(--wm-border)!important;box-shadow:var(--wm-shadow)!important;background:var(--wm-surface)!important;}
+.ind-subcard{border-radius:var(--wm-radius-md)!important;box-shadow:0 1px 4px rgba(15,23,42,0.04)!important;}
+.black-carbon{background:linear-gradient(135deg,#111827 0%,#1E293B 100%)!important;border-radius:var(--wm-radius-md)!important;border:1px solid rgba(255,255,255,0.08)!important;box-shadow:0 4px 12px rgba(15,23,42,0.14)!important;}
+.ind-btn,button{border-radius:var(--wm-radius-sm)!important;box-shadow:0 2px 6px rgba(15,23,42,0.08)!important;transition:transform 0.12s ease,box-shadow 0.12s ease,opacity 0.12s ease!important;font-weight:700!important;}
+.ind-btn:active,button:active{transform:scale(0.98);box-shadow:0 1px 3px rgba(15,23,42,0.12)!important;}
+.ind-input,input,select,textarea{border-radius:var(--wm-radius-sm)!important;border:1px solid #CBD5E1!important;background:#FFFFFF!important;box-shadow:inset 0 1px 2px rgba(15,23,42,0.04)!important;}
+.badge-chip{border-radius:999px!important;padding:3px 9px!important;font-weight:700!important;letter-spacing:0.04em!important;}
+nav,.bottom-nav,[data-nav]{border-radius:16px 16px 0 0!important;box-shadow:0 -4px 18px rgba(15,23,42,0.08)!important;}
+</style>
+<script>(function(){
+function syncBrandFont(){
+var hdr=document.querySelector('header .font-display,header h1,header .brand-title,.app-header .font-display')||document.querySelector('header');
+if(!hdr)return;
+var ff=getComputedStyle(hdr).fontFamily;
+if(ff&&ff.trim()){var r=document.createElement('style');r.id='wm-brand-font-sync';r.textContent='body,button,input,select,textarea,.ind-btn,.ind-input,.badge-chip{font-family:'+ff+',system-ui,sans-serif!important;}';var old=document.getElementById('wm-brand-font-sync');if(old)old.remove();document.head.appendChild(r);}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',syncBrandFont);else syncBrandFont();
+setTimeout(syncBrandFont,250);
+})();</script>
+<!-- WAYNMAR_MODERN_THEME_END -->
 </body>
 </html>
