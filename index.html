@@ -8641,6 +8641,41 @@ setTimeout(function(){
   var PRIMARY_BACKUP_KEY = "waynmar_ts_backup_v1";
   var LAST_DISK_WRITE_AT = 0;
 
+  function getLiveState() {
+    if (typeof window.__waynmarGetState === "function") {
+      try { return window.__waynmarGetState(); } catch (_) {}
+    }
+    if (typeof state !== "undefined" && state) return state;
+    return null;
+  }
+
+  function setLiveState(next) {
+    if (typeof window.__waynmarSetState === "function") {
+      try { window.__waynmarSetState(next); } catch (_) {}
+    }
+    if (typeof state !== "undefined") {
+      try { state = next; } catch (_) {}
+    }
+  }
+
+  function triggerSave() {
+    if (typeof window.__waynmarSaveState === "function") {
+      try { window.__waynmarSaveState(); return; } catch (_) {}
+    }
+    if (typeof saveAppState === "function") {
+      try { saveAppState(); } catch (_) {}
+    }
+  }
+
+  function triggerRender() {
+    if (typeof window.__waynmarRenderTab === "function") {
+      try { window.__waynmarRenderTab(); return; } catch (_) {}
+    }
+    if (typeof renderCurrentTab === "function") {
+      try { renderCurrentTab(); } catch (_) {}
+    }
+  }
+
   function countRecords(st) {
     if (!st || typeof st !== "object") return 0;
     var j = Array.isArray(st.jobs) ? st.jobs.length : 0;
@@ -8658,24 +8693,25 @@ setTimeout(function(){
 
   function writeRollingBackup(st, forceDisk) {
     if (!st || typeof st !== "object") return;
-    var score = countRecords(st);
-    if (score === 0) return; // Never overwrite backups with a blank/default state
+    if (countRecords(st) === 0) return;
     var jsonStr = JSON.stringify(st);
     try {
       localStorage.setItem(PRIMARY_BACKUP_KEY, jsonStr);
+      if (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) {
+        localStorage.setItem(STORAGE_KEY, jsonStr);
+      }
       var arr = [];
       try { arr = JSON.parse(localStorage.getItem(ROLLING_KEY) || "[]"); } catch (_) { arr = []; }
       if (!Array.isArray(arr)) arr = [];
-      var last = arr[0];
-      if (!last || last.json !== jsonStr) {
-        arr.unshift({ ts: Date.now(), score: score, json: jsonStr });
+      if (!arr[0] || arr[0].json !== jsonStr) {
+        arr.unshift({ ts: Date.now(), score: countRecords(st), json: jsonStr });
         if (arr.length > 15) arr = arr.slice(0, 15);
         localStorage.setItem(ROLLING_KEY, JSON.stringify(arr));
       }
     } catch (_) {}
 
     var now = Date.now();
-    if (forceDisk || (now - LAST_DISK_WRITE_AT) > 15000) {
+    if (forceDisk || (now - LAST_DISK_WRITE_AT) > 10000) {
       LAST_DISK_WRITE_AT = now;
       try {
         if (window.WaynmarBackupBridge && typeof window.WaynmarBackupBridge.writeStateBackup === "function") {
@@ -8685,43 +8721,7 @@ setTimeout(function(){
     }
   }
 
-  function findBestSavedBackup() {
-    var candidates = [];
-    try {
-      if (window.WaynmarBackupBridge && typeof window.WaynmarBackupBridge.readLatestBackup === "function") {
-        var diskRaw = window.WaynmarBackupBridge.readLatestBackup();
-        if (diskRaw) {
-          var dObj = JSON.parse(diskRaw);
-          if (countRecords(dObj) > 0) candidates.push({ score: countRecords(dObj), obj: dObj });
-        }
-      }
-    } catch (_) {}
-
-    try {
-      var pRaw = localStorage.getItem(PRIMARY_BACKUP_KEY);
-      if (pRaw) {
-        var pObj = JSON.parse(pRaw);
-        if (countRecords(pObj) > 0) candidates.push({ score: countRecords(pObj), obj: pObj });
-      }
-    } catch (_) {}
-
-    try {
-      var rArr = JSON.parse(localStorage.getItem(ROLLING_KEY) || "[]");
-      if (Array.isArray(rArr)) {
-        rArr.forEach(function(item) {
-          if (item && item.json) {
-            var o = JSON.parse(item.json);
-            if (countRecords(o) > 0) candidates.push({ score: countRecords(o), obj: o });
-          }
-        });
-      }
-    } catch (_) {}
-
-    candidates.sort(function(a, b) { return b.score - a.score; });
-    return candidates.length > 0 ? candidates[0].obj : null;
-  }
-
-  function seedConfirmedBaseline(st, forceEmptySections) {
+  function ensureConfirmedData(st) {
     if (!st || typeof st !== "object") return false;
     var changed = false;
 
@@ -8789,7 +8789,10 @@ setTimeout(function(){
     }
 
     if (!Array.isArray(st.jobs)) st.jobs = [];
-    if (forceEmptySections && st.jobs.length === 0) {
+    var hasPivotJob = st.jobs.some(function(j) {
+      return j && j.title === "Small Centre Pivot Power/irrigation main trench";
+    });
+    if (!hasPivotJob && st.jobs.length === 0) {
       st.jobs.push({
         id: "job_small_centre_pivot",
         title: "Small Centre Pivot Power/irrigation main trench",
@@ -8802,7 +8805,10 @@ setTimeout(function(){
     }
 
     if (!Array.isArray(st.shiftLogs)) st.shiftLogs = [];
-    if (forceEmptySections && st.shiftLogs.length === 0) {
+    var hasShift = st.shiftLogs.some(function(s) {
+      return s && s.id === "sh_20261201_073438";
+    });
+    if (!hasShift && st.shiftLogs.length === 0) {
       st.shiftLogs.push({
         id: "sh_20261201_073438",
         userId: "u_daniel",
@@ -8823,76 +8829,50 @@ setTimeout(function(){
     return changed;
   }
 
-  // Wrap saveAppState so every save writes rolling backups & never overwrites real backups with blank data
-  if (typeof saveAppState === "function") {
-    var origSave = saveAppState;
-    saveAppState = function(skipCloud) {
-      var curScore = countRecords(state);
-      if (curScore === 0) {
-        var best = findBestSavedBackup();
-        if (best && countRecords(best) > 0) {
-          state = Object.assign(cloneDefault(), best);
-        }
+  function runSeedAndProtect() {
+    var st = getLiveState();
+    if (!st) return;
+    var didChange = ensureConfirmedData(st);
+    setLiveState(st);
+    writeRollingBackup(st, didChange);
+    if (didChange) {
+      triggerSave();
+      triggerRender();
+    }
+  }
+
+  if (typeof applyRemoteStatePayload === "function") {
+    var origApplyRemote = applyRemoteStatePayload;
+    applyRemoteStatePayload = function(remote, silent) {
+      var cur = getLiveState();
+      if (countRecords(cur) > 0 && countRecords(remote) === 0) {
+        writeRollingBackup(cur, true);
+        return false;
       }
-      var res = origSave.apply(this, arguments);
-      writeRollingBackup(state, false);
+      var res = origApplyRemote.apply(this, arguments);
+      var after = getLiveState();
+      if (after) {
+        ensureConfirmedData(after);
+        writeRollingBackup(after, true);
+      }
       return res;
     };
   }
 
-  // Wrap pushStateToFirestore so a blank state can NEVER overwrite a populated Firestore cloud state
   if (typeof pushStateToFirestore === "function") {
     var origPush = pushStateToFirestore;
     pushStateToFirestore = function() {
-      if (countRecords(state) === 0) {
-        return Promise.resolve();
-      }
-      writeRollingBackup(state, false);
+      var cur = getLiveState();
+      if (!cur || countRecords(cur) === 0) return Promise.resolve();
+      writeRollingBackup(cur, false);
       return origPush.apply(this, arguments);
     };
   }
 
-  // Wrap applyRemoteStatePayload so a blank/empty remote payload can NEVER wipe populated local state
-  if (typeof applyRemoteStatePayload === "function") {
-    var origApplyRemote = applyRemoteStatePayload;
-    applyRemoteStatePayload = function(remote, silent) {
-      var localScore = countRecords(state);
-      var remoteScore = countRecords(remote);
-      if (localScore > 0 && remoteScore === 0) {
-        writeRollingBackup(state, true);
-        return false;
-      }
-      var applied = origApplyRemote.apply(this, arguments);
-      if (applied) writeRollingBackup(state, true);
-      return applied;
-    };
-  }
-
-  // On startup: recover from native/rolling backup if available, else seed confirmed screenshot baseline
-  setTimeout(function() {
-    if (typeof state === "object" && state) {
-      if (countRecords(state) === 0) {
-        var recovered = findBestSavedBackup();
-        if (recovered && countRecords(recovered) > 0) {
-          state = Object.assign(cloneDefault(), recovered);
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
-          if (typeof renderCurrentTab === "function") renderCurrentTab();
-          if (typeof toast === "function") toast("Restored data from local backup");
-          return;
-        }
-      }
-      if (seedConfirmedBaseline(state, true)) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
-        writeRollingBackup(state, true);
-        if (typeof pushStateToFirestore === "function" && typeof hasFirebaseConfig === "function" && hasFirebaseConfig()) {
-          try { pushStateToFirestore().catch(function() {}); } catch (_) {}
-        }
-        if (typeof renderCurrentTab === "function") renderCurrentTab();
-      } else {
-        writeRollingBackup(state, true);
-      }
-    }
-  }, 250);
+  setTimeout(runSeedAndProtect, 300);
+  setTimeout(runSeedAndProtect, 1200);
+  setTimeout(runSeedAndProtect, 3000);
+  setInterval(runSeedAndProtect, 5000);
 })();
 </script>
 <!-- WAYNMAR_DATA_GUARD_END -->
