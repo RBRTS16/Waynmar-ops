@@ -7671,7 +7671,8 @@ setTimeout(function(){
     setTimeout(runAllNotificationChecks, 150);
   }, true);
 
-  setInterval(runAllNotificationChecks, 2000);
+  window.waynmarForceShiftSync = function() { lastShiftStatusKey = null; syncShiftNotification(); };
+    setInterval(function() { if (typeof window.waynmarForceShiftSync === 'function') window.waynmarForceShiftSync(); else runAllNotificationChecks(); }, 2500);
   runAllNotificationChecks();
     setTimeout(runAllNotificationChecks, 150);
     setTimeout(runAllNotificationChecks, 600);
