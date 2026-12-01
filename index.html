@@ -7672,7 +7672,12 @@ setTimeout(function(){
   }, true);
 
   setInterval(runAllNotificationChecks, 2000);
-  setTimeout(runAllNotificationChecks, 600);
+  runAllNotificationChecks();
+    setTimeout(runAllNotificationChecks, 150);
+    setTimeout(runAllNotificationChecks, 600);
+    setTimeout(runAllNotificationChecks, 1800);
+    document.addEventListener("DOMContentLoaded", function() { runAllNotificationChecks(); setTimeout(runAllNotificationChecks, 300); });
+    window.addEventListener("load", function() { runAllNotificationChecks(); setTimeout(runAllNotificationChecks, 300); });
 })();
 </script>
 <!-- WAYNMAR_NOTIF_FUEL_END -->
