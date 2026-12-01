@@ -5178,10 +5178,10 @@ function buildAdminTab() {
           var reasonEl = document.getElementById('dt-sh-reason');
           var reasonNote = reasonEl ? reasonEl.value.trim() : '';
           var submitter = currentUser();
-          var existingLog = state.shiftLogs.find(function (s) { return s.userId === sdUser && s.date === sdDate; });
+          var sdShiftId = (form.getAttribute('data-shift') || (document.getElementById('dt-sh-entry-pick') && document.getElementById('dt-sh-entry-pick').value) || ''); var existingLog = (sdShiftId ? state.shiftLogs.find(function (s) { return String(s.id) === String(sdShiftId); }) : null) || state.shiftLogs.find(function (s) { return s.userId === sdUser && s.date === sdDate; });
 
           if (isAdminApprover(submitter)) {
-            state.shiftLogs = state.shiftLogs.filter(function (s) { return !(s.userId === sdUser && s.date === sdDate); });
+            state.shiftLogs = state.shiftLogs.filter(function (s) { return existingLog ? String(s.id) !== String(existingLog.id) : !(s.userId === sdUser && s.date === sdDate); });
             if (ntH > 0 || lnM > 0) {
               var dtObj = parseLocalIsoDate(sdDate);
               state.shiftLogs.push({
