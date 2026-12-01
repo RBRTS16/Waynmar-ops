@@ -9070,18 +9070,24 @@ setTimeout(function(){
     };
   }
 
-  function bindRestoreButton() {
-    var btns = document.querySelectorAll("button");
-    btns.forEach(function(b) {
-      if (/RESTORE VAULT BACKUP/i.test(b.textContent || "") && !b.dataset.vaultBound) {
-        b.dataset.vaultBound = "1";
-        b.addEventListener("click", function(ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          window.waynmarRestoreFromVault();
-        }, true);
+  function injectVaultRestoreButton() {
+    if (document.getElementById("waynmar-vault-restore-btn")) return;
+    var expBtn = document.querySelector('[data-action="dev-export-json"]');
+    if (!expBtn || !expBtn.parentNode) return;
+    var btn = document.createElement("button");
+    btn.id = "waynmar-vault-restore-btn";
+    btn.type = "button";
+    btn.className = expBtn.className || "ind-btn";
+    btn.style.cssText = "padding:9px 12px;background:#0099B8;color:#FFFFFF;font-size:11px;font-weight:800;";
+    btn.textContent = "RESTORE VAULT BACKUP";
+    btn.addEventListener("click", function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof window.waynmarRestoreFromVault === "function") {
+        window.waynmarRestoreFromVault();
       }
-    });
+    }, true);
+    expBtn.parentNode.insertBefore(btn, expBtn.nextSibling);
   }
 
   setInterval(function() {
@@ -9089,7 +9095,7 @@ setTimeout(function(){
     if (cur && countRecords(cur) > 0) {
       persistAllVaultLayers(cur, false);
     }
-    bindRestoreButton();
+    injectVaultRestoreButton();
   }, 3000);
   setTimeout(bindRestoreButton, 400);
 })();
