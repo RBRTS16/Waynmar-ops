@@ -7396,7 +7396,9 @@ setTimeout(function(){
   if (window.__waynmarNotifFuelActive) return;
   window.__waynmarNotifFuelActive = true;
   var LOW_FUEL_THRESHOLD = 30;
-  var lastShiftStateKey = null;
+  var SVC_STATE_KEY = "waynmar_svc_due_state_v1";
+  var FUEL_SLOT_KEY = "waynmar_fuel_12h_slots_v1";
+  var lastShiftStatusKey = null;
   var pendingClockOff = null;
 
   function getState() {
@@ -7415,11 +7417,22 @@ setTimeout(function(){
     else if (typeof renderCurrentTab === "function") renderCurrentTab();
   }
 
-  function todayKey() {
-    var d = new Date();
-    var mm = String(d.getMonth() + 1).padStart(2, "0");
-    var dd = String(d.getDate()).padStart(2, "0");
-    return d.getFullYear() + "-" + mm + "-" + dd;
+  function dateKey(d) {
+    var dt = d || new Date();
+    var mm = String(dt.getMonth() + 1).padStart(2, "0");
+    var dd = String(dt.getDate()).padStart(2, "0");
+    return dt.getFullYear() + "-" + mm + "-" + dd;
+  }
+
+  function readJsonMap(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) { return {}; }
+  }
+
+  function writeJsonMap(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj || {})); } catch (_) {}
   }
 
   function getActiveShiftForCurrentUser(st) {
@@ -7433,50 +7446,160 @@ setTimeout(function(){
     return null;
   }
 
-  function syncShiftNotification() {
-    var st = getState();
-    var sh = getActiveShiftForCurrentUser(st);
-    var isOn = !!(sh && (sh.clockInAt || sh.startedAt || sh.id));
-    var label = isOn ? ("Shift active since " + (sh.clockInAt ? new Date(sh.clockInAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "clock-on")) : "";
-    var sig = (isOn ? "1:" : "0:") + label;
-    if (sig === lastShiftStateKey) return;
-    lastShiftStateKey = sig;
+  function pushSilentWebNotif(title, body, tag, ongoing) {
     try {
-      if (window.WaynmarNotifBridge && typeof window.WaynmarNotifBridge.setShiftClockedOn === "function") {
-        window.WaynmarNotifBridge.setShiftClockedOn(isOn, label);
+      if (typeof Notification === "function" && Notification.permission === "granted") {
+        var opts = { body: body || "", tag: tag || "waynmar-status", silent: true };
+        if (typeof ongoing === "boolean") opts.requireInteraction = ongoing;
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          navigator.serviceWorker.ready.then(function(reg) {
+            if (reg && typeof reg.showNotification === "function") {
+              reg.showNotification(title, opts).catch(function() {});
+            }
+          }).catch(function() {});
+        }
       }
     } catch (_) {}
   }
 
-  function checkServiceDueOnce(st) {
-    if (!st || !Array.isArray(st.machines)) return;
-    if (!window.WaynmarNotifBridge || typeof window.WaynmarNotifBridge.notifyServiceDueOnce !== "function") return;
-    st.machines.forEach(function(m) {
-      if (!m || m.urgentRepair) return;
-      var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
-      var cur = Number(m.smuHours || 0);
-      if (nextDue > 0 && cur >= nextDue) {
-        var mId = String(m.id || m.fleetNo || m.name || "");
-        var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
-        var unit = m.unitType || "hrs";
-        window.WaynmarNotifBridge.notifyServiceDueOnce(mId, mLbl, "Due @ " + nextDue + unit + " (Current: " + cur.toFixed(1) + unit + ")", String(nextDue));
+  function pushAlertNotif(title, body, tag) {
+    try {
+      if (typeof Notification === "function" && Notification.permission === "granted") {
+        var opts = { body: body || "", tag: tag || ("waynmar-alert-" + Date.now()), silent: false };
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          navigator.serviceWorker.ready.then(function(reg) {
+            if (reg && typeof reg.showNotification === "function") {
+              reg.showNotification(title, opts).catch(function() {});
+            }
+          }).catch(function() {});
+        }
       }
-    });
+    } catch (_) {}
   }
 
-  function checkDailyLowFuel(st) {
+  function syncShiftNotification() {
+    var st = getState();
+    var sh = getActiveShiftForCurrentUser(st);
+    var isOn = !!(sh && (sh.clockInAt || sh.startedAt || sh.id));
+    var onLunch = !!(isOn && sh && sh.onBreak);
+    var statusText = !isOn ? "CLOCKED_OFF" : (onLunch ? "On Lunch" : "Clocked On");
+    var sinceStr = (isOn && sh && sh.clockInAt) ? new Date(sh.clockInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    var bodyText = isOn ? (statusText + (sinceStr ? " • Since " + sinceStr : "")) : "Shift ended";
+    var sig = (isOn ? "1" : "0") + ":" + statusText;
+
+    if (sig === lastShiftStatusKey) return;
+    lastShiftStatusKey = sig;
+
+    try {
+      var br = window.WaynmarNotifBridge;
+      if (br) {
+        if (typeof br.setShiftStatusSilent === "function") {
+          br.setShiftStatusSilent(isOn, statusText, bodyText, onLunch);
+        } else if (typeof br.setShiftClockedOn === "function") {
+          if (br.setShiftClockedOn.length >= 3) {
+            br.setShiftClockedOn(isOn, statusText + (sinceStr ? " • Since " + sinceStr : ""), true);
+          } else {
+            br.setShiftClockedOn(isOn, statusText + (sinceStr ? " • Since " + sinceStr : ""));
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (isOn) {
+      pushSilentWebNotif("Waynmar Payroll", bodyText, "waynmar-payroll-always-on", true);
+    } else {
+      pushSilentWebNotif("Waynmar Payroll", "Clocked Off", "waynmar-payroll-always-on", false);
+    }
+  }
+
+  function checkServiceDueTransition(st) {
     if (!st || !Array.isArray(st.machines)) return;
-    if (!window.WaynmarNotifBridge || typeof window.WaynmarNotifBridge.notifyLowFuelOnceDaily !== "function") return;
-    var day = todayKey();
+    var svcMap = readJsonMap(SVC_STATE_KEY);
+    var changed = false;
+
+    st.machines.forEach(function(m) {
+      if (!m) return;
+      var mId = String(m.id || m.fleetNo || m.name || "");
+      if (!mId) return;
+      var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
+      var cur = Number(m.smuHours || 0);
+      var isDueNow = !m.urgentRepair && nextDue > 0 && cur >= nextDue;
+      var prev = svcMap[mId] || { isDue: false, dueTarget: nextDue };
+      var wasDue = !!prev.isDue;
+      var targetChanged = Number(prev.dueTarget || 0) !== nextDue;
+
+      if (targetChanged && !isDueNow) {
+        svcMap[mId] = { isDue: false, dueTarget: nextDue };
+        changed = true;
+      } else if (isDueNow && (!wasDue || targetChanged)) {
+        svcMap[mId] = { isDue: true, dueTarget: nextDue };
+        changed = true;
+        var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
+        var unit = m.unitType || "hrs";
+        var msg = "Due @ " + nextDue + unit + " (Current: " + cur.toFixed(1) + unit + ")";
+        try {
+          if (window.WaynmarNotifBridge && typeof window.WaynmarNotifBridge.notifyServiceDueOnce === "function") {
+            window.WaynmarNotifBridge.notifyServiceDueOnce(mId, mLbl, msg, String(nextDue));
+          }
+        } catch (_) {}
+        pushAlertNotif("Service Due: " + mLbl, msg, "waynmar-svc-" + mId + "-" + nextDue);
+      } else if (!isDueNow && wasDue) {
+        svcMap[mId] = { isDue: false, dueTarget: nextDue };
+        changed = true;
+      }
+    });
+
+    if (changed) writeJsonMap(SVC_STATE_KEY, svcMap);
+  }
+
+  function getActive12hSlotKey(nowDate) {
+    var dt = nowDate || new Date();
+    var mins = dt.getHours() * 60 + dt.getMinutes();
+    var amSlot = 7 * 60;      // 07:00
+    var pmSlot = 19 * 60;     // 19:00
+    if (mins >= pmSlot) return dateKey(dt) + "-PM";
+    if (mins >= amSlot) return dateKey(dt) + "-AM";
+    return null;
+  }
+
+  function checkTwiceDailyLowFuel(st) {
+    if (!st || !Array.isArray(st.machines)) return;
+    var nowDt = new Date();
+    var slot = getActive12hSlotKey(nowDt);
+    if (!slot) return;
+
+    var sentMap = readJsonMap(FUEL_SLOT_KEY);
+    var changed = false;
+
     st.machines.forEach(function(m) {
       if (!m) return;
       var rawFuel = (m.fuelLevel != null && m.fuelLevel !== "") ? Number(m.fuelLevel) : ((m.fuelPct != null && m.fuelPct !== "") ? Number(m.fuelPct) : NaN);
-      if (!isNaN(rawFuel) && rawFuel >= 0 && rawFuel < LOW_FUEL_THRESHOLD) {
-        var mId = String(m.id || m.fleetNo || m.name || "");
-        var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
-        window.WaynmarNotifBridge.notifyLowFuelOnceDaily(mId, mLbl, rawFuel, day);
-      }
+      if (isNaN(rawFuel) || rawFuel < 0 || rawFuel >= LOW_FUEL_THRESHOLD) return;
+      var mId = String(m.id || m.fleetNo || m.name || "");
+      if (!mId) return;
+      var fireKey = mId + "|" + slot;
+      if (sentMap[fireKey]) return;
+      sentMap[fireKey] = nowDt.toISOString();
+      changed = true;
+
+      var mLbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(" ") || m.name || mId;
+      var slotLabel = slot.endsWith("-AM") ? "7:00 AM" : "7:00 PM";
+      try {
+        if (window.WaynmarNotifBridge && typeof window.WaynmarNotifBridge.notifyLowFuelOnceDaily === "function") {
+          window.WaynmarNotifBridge.notifyLowFuelOnceDaily(mId, mLbl, rawFuel, slot);
+        }
+      } catch (_) {}
+      pushAlertNotif("Low Fuel (" + slotLabel + "): " + mLbl, "Fuel at " + rawFuel + "%", "waynmar-fuel-" + fireKey);
     });
+
+    if (changed) writeJsonMap(FUEL_SLOT_KEY, sentMap);
+  }
+
+  function runAllNotificationChecks() {
+    var s = getState();
+    syncShiftNotification();
+    checkServiceDueTransition(s);
+    checkTwiceDailyLowFuel(s);
   }
 
   function isNonTelematicsMachine(m) {
@@ -7513,7 +7636,7 @@ setTimeout(function(){
         machine.fuelLevel = num;
         machine.fuelPct = num;
         saveState();
-        checkDailyLowFuel(getState());
+        checkTwiceDailyLowFuel(getState());
       }
     }
     pendingClockOff = { el: targetEl, ts: Date.now() };
@@ -7528,7 +7651,7 @@ setTimeout(function(){
     if (el) {
       if (pendingClockOff && pendingClockOff.el === el && (Date.now() - pendingClockOff.ts) < 1200) {
         pendingClockOff = null;
-        setTimeout(function() { var s = getState(); syncShiftNotification(); checkServiceDueOnce(s); checkDailyLowFuel(s); rerender(); }, 120);
+        setTimeout(function() { runAllNotificationChecks(); rerender(); }, 120);
         return;
       }
       var act = String(el.getAttribute("data-action") || "").toLowerCase();
@@ -7545,27 +7668,11 @@ setTimeout(function(){
         }
       }
     }
-    setTimeout(function() {
-      var s = getState();
-      syncShiftNotification();
-      checkServiceDueOnce(s);
-      checkDailyLowFuel(s);
-    }, 150);
+    setTimeout(runAllNotificationChecks, 150);
   }, true);
 
-  setInterval(function() {
-    var s = getState();
-    syncShiftNotification();
-    checkServiceDueOnce(s);
-    checkDailyLowFuel(s);
-  }, 2000);
-
-  setTimeout(function() {
-    var s = getState();
-    syncShiftNotification();
-    checkServiceDueOnce(s);
-    checkDailyLowFuel(s);
-  }, 600);
+  setInterval(runAllNotificationChecks, 2000);
+  setTimeout(runAllNotificationChecks, 600);
 })();
 </script>
 <!-- WAYNMAR_NOTIF_FUEL_END -->
