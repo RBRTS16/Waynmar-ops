@@ -3487,60 +3487,86 @@
       }
 
       function openEditCycleDateModal(empId, dateIso) {
-        var u = currentUser();
-        var adminUser = isAdminApprover(u);
-        var devOnly = isDevOnlyUser(u);
-        var emp = state.users.find(function (x) { return x.id === empId; });
-        if (!emp) return;
-        var existing = state.shiftLogs.find(function (s) { return s.userId === empId && s.date === dateIso; });
-        var eff = getShiftEffectiveDisplay(existing);
-        var pe = existing && existing.pendingEdit ? existing.pendingEdit : null;
-        var isPend = !!(pe && pe.status === 'pending_admin');
-        var canRevoke = !!(isPend && (u.id === emp.id || u.id === pe.submittedById || adminUser || devOnly));
+  var u = currentUser();
+  var adminUser = isAdminApprover(u);
+  var devOnly = isDevOnlyUser(u);
+  var emp = state.users.find(function (x) { return x.id === empId; });
+  if (!emp) return;
+  var dayShifts = state.shiftLogs.filter(function (s) { return s.userId === empId && s.date === dateIso; });
+  var existing = dayShifts[0] || null;
+  var eff = getShiftEffectiveDisplay(existing);
+  var pe = existing && existing.pendingEdit ? existing.pendingEdit : null;
+  var isPend = !!(pe && pe.status === 'pending_admin');
+  var canRevoke = !!(isPend && (u.id === emp.id || u.id === pe.submittedById || adminUser || devOnly));
+  var pickerHtml = dayShifts.length > 1
+    ? '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;padding:8px 10px;">' +
+        '<label for="dt-sh-entry-pick" style="display:block;font-size:11px;font-weight:800;color:#334155;margin-bottom:4px;">SELECT ENTRY TO EDIT (' + dayShifts.length + ' ON ' + esc(dateIso) + ')</label>' +
+        '<select id="dt-sh-entry-pick" class="ind-input font-mono" style="width:100%;padding:8px;font-size:12px;font-weight:700;">' +
+          dayShifts.map(function (sh, idx) {
+            var de = getShiftEffectiveDisplay(sh);
+            var lbl = '#' + (idx + 1) + ' · ' + de.startTime + '–' + de.endTime + ' (' + de.breakMinutes + 'm lunch) · ' + Number(de.netHours || 0).toFixed(2) + 'h';
+            return '<option value="' + esc(sh.id) + '"' + (idx === 0 ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+          }).join('') +
+        '</select>' +
+      '</div>'
+    : '';
+  openModal('Shift Edit — ' + dateIso + ' (' + emp.name + ')', '' +
+    '<form id="dt-sh-edit-form" data-form="save-single-date-shift" data-user="' + esc(empId) + '" data-date="' + esc(dateIso) + '" data-shift="' + esc(existing ? existing.id : '') + '" style="display:flex;flex-direction:column;gap:10px;">' +
+      pickerHtml +
+      '<div class="ind-subcard" style="padding:8px 10px;font-size:11px;color:#475569;">' +
+        'Edits in the current fortnight are flagged for <strong>Admin</strong> approval before closing pay.' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div><label style="display:block;font-size:11px;font-weight:700;">START TIME</label>' +
+        '<input id="dt-sh-start" type="time" value="' + esc(eff.startTime) + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+        '<div><label style="display:block;font-size:11px;font-weight:700;">FINISH TIME</label>' +
+        '<input id="dt-sh-end" type="time" value="' + esc(eff.endTime) + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div><label style="display:block;font-size:11px;font-weight:700;">LUNCH (MINS)</label>' +
+        '<input id="dt-sh-lunch" type="number" min="0" value="' + eff.breakMinutes + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+        '<div><label style="display:block;font-size:11px;font-weight:700;">NET HOURS</label>' +
+        '<input id="dt-sh-hrs" type="number" step="0.01" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
+      '</div>' +
+      '<div><label style="display:block;font-size:11px;font-weight:700;">REASON FOR EDIT (OPTIONAL — E.G. FORGOT TO LOG OFF)</label>' +
+      '<input id="dt-sh-reason" type="text" value="' + esc(pe && pe.reasonNote ? pe.reasonNote : '') + '" placeholder="Optional note explaining why edit is needed..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>' +
+      (adminUser && isPend
+        ? '<div><label style="display:block;font-size:11px;font-weight:700;color:#0369A1;">ADMIN NOTE (FOR MORE INFO OR DENIAL)</label>' +
+          '<input id="dt-sh-admin-msg" type="text" value="' + esc(pe && pe.adminMessage ? pe.adminMessage : '') + '" placeholder="Optional message to operator..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>'
+        : '') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        '<button type="submit" class="ind-btn" style="flex:1;padding:11px;background:#FFCD11;color:#0D1014;font-size:11px;">' + (adminUser ? 'SAVE &amp; APPROVE' : 'SUBMIT EDIT FOR ADMIN') + '</button>' +
+        (adminUser && isPend
+          ? '<button type="button" data-action="admin-info-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing ? existing.id : '') + '" class="ind-btn" style="padding:11px 11px;background:#0099B8;color:#FFFFFF;font-size:10px;">MORE INFO</button>' +
+            '<button type="button" data-action="admin-deny-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing ? existing.id : '') + '" class="ind-btn" style="padding:11px 11px;background:#DC2626;color:#FFFFFF;font-size:10px;">DENY</button>'
+          : '') +
+        (canRevoke
+          ? '<button type="button" data-action="revoke-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing ? existing.id : '') + '" class="ind-btn" style="padding:11px 11px;background:#E2E8F0;color:#0D1014;font-size:10px;">REVOKE</button>'
+          : '') +
+        (existing && adminUser
+          ? '<button type="button" data-action="delete-date-shifts" data-user="' + esc(empId) + '" data-date="' + esc(dateIso) + '" class="ind-btn" style="padding:11px 11px;background:#FEE2E2;color:#991B1B;font-size:10px;">DEL</button>'
+          : '') +
+      '</div>' +
+    '</form>'
+  );
+  setTimeout(function () {
+    var pick = document.getElementById('dt-sh-entry-pick');
+    var frm = document.getElementById('dt-sh-edit-form');
+    if (!pick || !frm) return;
+    pick.addEventListener('change', function () {
+      var chosen = dayShifts.find(function (s) { return String(s.id) === String(pick.value); }) || dayShifts[0];
+      if (!chosen) return;
+      var de2 = getShiftEffectiveDisplay(chosen);
+      frm.setAttribute('data-shift', chosen.id);
+      var sIn = document.getElementById('dt-sh-start'); if (sIn) sIn.value = de2.startTime || '';
+      var eIn = document.getElementById('dt-sh-end'); if (eIn) eIn.value = de2.endTime || '';
+      var lIn = document.getElementById('dt-sh-lunch'); if (lIn) lIn.value = String(de2.breakMinutes || 0);
+      var hIn = document.getElementById('dt-sh-hrs'); if (hIn) hIn.value = String(de2.netHours != null ? de2.netHours : 0);
+    });
+  }, 30);
+}
 
-        openModal('Shift Edit — ' + dateIso + ' (' + emp.name + ')', '' +
-          '<form data-form="save-single-date-shift" data-user="' + esc(empId) + '" data-date="' + esc(dateIso) + '" style="display:flex;flex-direction:column;gap:10px;">' +
-            '<div class="ind-subcard" style="padding:8px 10px;font-size:11px;color:#475569;">' +
-              (adminUser
-                ? 'Saving as <strong>Admin</strong> updates and approves the shift directly.'
-                : 'Submitted edits are <strong>flagged for Admin approval</strong> before fortnight closure. Original clocking is preserved if denied.') +
-            '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-              '<div><label style="display:block;font-size:11px;font-weight:700;">START TIME</label>' +
-              '<input id="dt-sh-start" type="time" value="' + esc(eff.startTime) + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
-              '<div><label style="display:block;font-size:11px;font-weight:700;">FINISH TIME</label>' +
-              '<input id="dt-sh-end" type="time" value="' + esc(eff.endTime) + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
-            '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-              '<div><label style="display:block;font-size:11px;font-weight:700;">LUNCH (MINS)</label>' +
-              '<input id="dt-sh-lunch" type="number" min="0" value="' + eff.breakMinutes + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
-              '<div><label style="display:block;font-size:11px;font-weight:700;">NET HOURS</label>' +
-              '<input id="dt-sh-hrs" type="number" step="0.01" min="0" value="' + eff.netHours + '" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
-            '</div>' +
-            '<div><label style="display:block;font-size:11px;font-weight:700;">REASON FOR EDIT (OPTIONAL — E.G. FORGOT TO LOG OFF)</label>' +
-            '<input id="dt-sh-reason" type="text" value="' + esc(pe && pe.reasonNote ? pe.reasonNote : '') + '" placeholder="Optional note explaining why edit is needed..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>' +
-            (adminUser && isPend
-              ? '<div><label style="display:block;font-size:11px;font-weight:700;color:#0369A1;">ADMIN NOTE (FOR MORE INFO OR DENIAL)</label>' +
-                '<input id="dt-sh-admin-msg" type="text" value="' + esc(pe && pe.adminMessage ? pe.adminMessage : '') + '" placeholder="Optional message to operator..." class="ind-input" style="width:100%;padding:9px;font-size:13px;" /></div>'
-              : '') +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-              '<button type="submit" class="ind-btn" style="flex:1;padding:11px;background:#FFCD11;color:#0D1014;font-size:11px;">' + (adminUser ? 'SAVE &amp; APPROVE' : 'SUBMIT EDIT FOR ADMIN') + '</button>' +
-              (adminUser && isPend
-                ? '<button type="button" data-action="admin-info-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing.id) + '" class="ind-btn" style="padding:11px 11px;background:#0099B8;color:#FFFFFF;font-size:10px;">MORE INFO</button>' +
-                  '<button type="button" data-action="admin-deny-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing.id) + '" class="ind-btn" style="padding:11px 11px;background:#DC2626;color:#FFFFFF;font-size:10px;">DENY</button>'
-                : '') +
-              (canRevoke
-                ? '<button type="button" data-action="revoke-shift-edit" data-user="' + esc(empId) + '" data-shift="' + esc(existing.id) + '" class="ind-btn" style="padding:11px 11px;background:#E2E8F0;color:#0D1014;font-size:10px;">REVOKE</button>'
-                : '') +
-              (existing && adminUser
-                ? '<button type="button" data-action="delete-date-shifts" data-user="' + esc(empId) + '" data-date="' + esc(dateIso) + '" class="ind-btn" style="padding:11px 11px;background:#FEE2E2;color:#991B1B;font-size:10px;">DEL</button>'
-                : '') +
-            '</div>' +
-          '</form>'
-        );
-      }
-
-      function buildAdminTab() {
+function buildAdminTab() {
         var u = currentUser();
         var adminUser = isAdminApprover(u);
         var danielDev = isDanielAccount(u);
@@ -9112,38 +9138,6 @@ setTimeout(function(){
 
 
 
-<!-- WAYNMAR_SHIFT_PICKER_START -->
-<script>(function(){
-if(window.__waynmarShiftPicker)return;window.__waynmarShiftPicker=true;
-function normDate(v){if(!v)return '';var s=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;var d=new Date(typeof v==='number'?v:Date.parse(s));if(isNaN(d.getTime()))return '';return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function hmStr(v){if(!v&&v!==0)return '';var d=new Date(typeof v==='number'?v:Date.parse(v));if(isNaN(d.getTime()))return '';var h=d.getHours(),m=d.getMinutes();return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
-function collectDayEntries(uid,dateStr){if(typeof state==='undefined'||!state)return[];var out=[];var arrays=[state.jobSessionLogs,state.shifts,state.timeLogs,state.clockLogs,state.entries];
-arrays.forEach(function(arr){if(!Array.isArray(arr))return;arr.forEach(function(it,idx){if(!it)return;var uMatch=!uid||String(it.userId||it.empId||it.employeeId||'')===String(uid);if(!uMatch)return;
-var rawD=it.date||it.day||it.workDate||(it.startedAt?normDate(it.startedAt):'')||(it.start?normDate(it.start):'');
-if(normDate(rawD)!==dateStr)return;
-var st=it.startTime||it.clockIn||hmStr(it.startedAt||it.start)||'';
-var fn=it.endTime||it.finishTime||it.clockOut||hmStr(it.endedAt||it.end)||'';
-var ln=Number(it.lunchMinutes||it.breakMinutes||0);
-var nh=it.netHours!=null?Number(it.netHours):0;
-var lbl=(st||'??:??')+'-'+(fn||'??:??')+' ('+ln+'m lunch) · '+nh.toFixed(2)+'h';
-out.push({ref:it,arr:arr,idx:idx,label:lbl,start:st,finish:fn,lunch:ln,net:nh});});});return out;}
-function applyEntryToForm(modal,en){if(!modal||!en)return;var sels=modal.querySelectorAll('select');var inps=modal.querySelectorAll('input[type="number"],input[type="text"]');
-if(sels[0]&&en.start){for(var i=0;i<sels[0].options.length;i++){var o=sels[0].options[i];if(o.value===en.start||o.textContent.trim().toLowerCase()===en.start.toLowerCase()){sels[0].selectedIndex=i;sels[0].dispatchEvent(new Event('change',{bubbles:true}));break;}}}
-if(sels[1]&&en.finish){for(var j=0;j<sels[1].options.length;j++){var o2=sels[1].options[j];if(o2.value===en.finish||o2.textContent.trim().toLowerCase()===en.finish.toLowerCase()){sels[1].selectedIndex=j;sels[1].dispatchEvent(new Event('change',{bubbles:true}));break;}}}
-if(inps[0])inps[0].value=String(en.lunch||0);if(inps[1])inps[1].value=Number(en.net||0).toFixed(2);}
-function attachPicker(){var title=document.getElementById('modal-title');if(!title)return;var txt=title.textContent||'';if(txt.toUpperCase().indexOf('SHIFT EDIT')===-1)return;
-var modal=title.closest('.modal-card,[role="dialog"]')||title.parentElement;if(!modal||modal.querySelector('#wm-day-entry-pick'))return;
-var m=txt.match(/(\d{4}-\d{2}-\d{2})/);var dateStr=m?m[1]:'';var uid=(typeof selectedPayrollUserId!=='undefined'&&selectedPayrollUserId)||(typeof currentUser==='function'&&currentUser()&&currentUser().id)||'';
-var entries=collectDayEntries(uid,dateStr);if(entries.length<=1)return;
-var wrap=document.createElement('div');wrap.style.cssText='margin-bottom:10px;padding:8px 10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:4px;';
-var lab=document.createElement('div');lab.textContent='ENTRY ON '+dateStr+' ('+entries.length+')';lab.style.cssText='font-size:10px;font-weight:800;color:#334155;margin-bottom:4px;';
-var sel=document.createElement('select');sel.id='wm-day-entry-pick';sel.className='ind-input';sel.style.cssText='width:100%;padding:7px 8px;font-size:12px;font-weight:700;';
-entries.forEach(function(e,i){var op=document.createElement('option');op.value=String(i);op.textContent='#'+(i+1)+' · '+e.label;sel.appendChild(op);});
-wrap.appendChild(lab);wrap.appendChild(sel);var body=title.parentElement.nextElementSibling||modal;body.insertBefore(wrap,body.firstChild);
-sel.addEventListener('change',function(){var chosen=entries[Number(sel.value)||0];applyEntryToForm(modal,chosen);});
-modal.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest('button');if(!t)return;if((t.textContent||'').toUpperCase().indexOf('SUBMIT')!==-1){var chosen=entries[Number(sel.value)||0];if(chosen&&chosen.ref){var inps=modal.querySelectorAll('input[type="number"],input[type="text"]');var sels=modal.querySelectorAll('select');if(sels[0])chosen.ref.startTime=sels[0].value;if(sels[1])chosen.ref.endTime=sels[1].value;if(inps[0])chosen.ref.lunchMinutes=Number(inps[0].value||0);if(inps[1])chosen.ref.netHours=Number(inps[1].value||0);if(typeof saveAppState==='function')saveAppState();if(typeof renderCurrentTab==='function')renderCurrentTab();}}});}
-new MutationObserver(attachPicker).observe(document.body,{childList:true,subtree:true});setTimeout(attachPicker,150);
-})();</script>
-<!-- WAYNMAR_SHIFT_PICKER_END -->
+
 </body>
 </html>
