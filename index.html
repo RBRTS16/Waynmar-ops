@@ -1323,24 +1323,31 @@
         return state.activeShifts[currentUserId] || null;
       }
 
+      function isClockableMachine(m) {
+        return !!(m && m.clockable !== false);
+      }
+
       function syncSelectedClockContext() {
         var sh = getActiveShift();
-        var availableJobs = state.jobs.filter(function (j) { return j.status !== 'completed'; });
+        var availableJobs = state.jobs.filter(function (j) { return j.status === 'active'; });
+        var clockableMachines = state.machines.filter(isClockableMachine);
         if (sh) {
           if (!selectedJobForClock || !availableJobs.some(function (j) { return j.id === selectedJobForClock; })) {
-            selectedJobForClock = sh.jobId || (availableJobs[0] ? availableJobs[0].id : '');
+            selectedJobForClock = (sh.jobId && availableJobs.some(function (j) { return j.id === sh.jobId; }))
+              ? sh.jobId
+              : (availableJobs[0] ? availableJobs[0].id : '');
           }
-          if (sh.machineId && state.machines.some(function (m) { return m.id === sh.machineId; })) {
+          if (sh.machineId && clockableMachines.some(function (m) { return m.id === sh.machineId; })) {
             selectedMachineForClock = sh.machineId;
-          } else if ((!selectedMachineForClock || !state.machines.some(function (m) { return m.id === selectedMachineForClock; })) && state.machines.length > 0) {
-            selectedMachineForClock = state.machines[0].id;
+          } else if ((!selectedMachineForClock || !clockableMachines.some(function (m) { return m.id === selectedMachineForClock; })) && clockableMachines.length > 0) {
+            selectedMachineForClock = clockableMachines[0].id;
           }
         } else {
           if ((!selectedJobForClock || !availableJobs.some(function (j) { return j.id === selectedJobForClock; })) && availableJobs.length > 0) {
             selectedJobForClock = availableJobs[0].id;
           }
-          if ((!selectedMachineForClock || !state.machines.some(function (m) { return m.id === selectedMachineForClock; })) && state.machines.length > 0) {
-            selectedMachineForClock = state.machines[0].id;
+          if ((!selectedMachineForClock || !clockableMachines.some(function (m) { return m.id === selectedMachineForClock; })) && clockableMachines.length > 0) {
+            selectedMachineForClock = clockableMachines[0].id;
           }
         }
       }
@@ -1613,15 +1620,16 @@
         var sc = getSiteCfg();
         var u = currentUser();
         var sh = getActiveShift();
-        var selectableJobs = state.jobs.filter(function (j) { return j.status !== 'completed'; });
+        var selectableJobs = state.jobs.filter(function (j) { return j.status === 'active'; });
+        var clockableMachines = state.machines.filter(isClockableMachine);
 
         var loggedInMach = (sh && sh.machineId) ? state.machines.find(function (m) { return m.id === sh.machineId; }) : null;
-        var dropdownMach = state.machines.find(function (m) { return m.id === selectedMachineForClock; }) || state.machines[0] || null;
+        var dropdownMach = clockableMachines.find(function (m) { return m.id === selectedMachineForClock; }) || clockableMachines[0] || null;
         var displayMach = loggedInMach || dropdownMach;
         var displayCat = displayMach ? getCategoryObj(displayMach.categoryId) : null;
 
         var loggedOnJob = (sh && sh.jobId) ? state.jobs.find(function (j) { return j.id === sh.jobId; }) : null;
-        var dropdownJob = state.jobs.find(function (j) { return j.id === selectedJobForClock; }) || selectableJobs[0] || null;
+        var dropdownJob = selectableJobs.find(function (j) { return j.id === selectedJobForClock; }) || selectableJobs[0] || null;
 
         var isHaulageMachine = !!(loggedInMach && isMachineHaulageCategory(loggedInMach));
         var autoArmed = !!(sh && loggedOnJob && isHaulageMachine);
@@ -1738,7 +1746,7 @@
         }
 
         html += '<select id="clock-machine-select-box" data-change="clock-machine" class="ind-input" style="width:100%;padding:11px;font-size:15px;">' +
-          state.machines.map(function (m) {
+          clockableMachines.map(function (m) {
             var catObj = getCategoryObj(m.categoryId);
             return '<option value="' + esc(m.id) + '"' + (selectedMachineForClock === m.id ? ' selected' : '') + '>' +
               esc(m.fleetNo) + ' — ' + esc(m.make || '') + ' ' + esc(m.model) + (catObj ? ' [' + esc(catObj.name) + ']' : '') +
@@ -2089,6 +2097,9 @@
             '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:6px;border-left:4px solid #DC2626;">' +
               '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#991B1B;"><input id="ed-mc-urgent" type="checkbox"' + (m.urgentRepair ? ' checked' : '') + ' /> Urgent / Repair Work Needed</label>' +
               '<input id="ed-mc-urgent-note" type="text" value="' + esc(m.urgentJobNote || '') + '" placeholder="Urgent repair / to-do job listed on machine..." class="ind-input" style="padding:8px;font-size:13px;" />' +
+            '</div>' +
+            '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;border-left:4px solid #0099B8;">' +
+              '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#0D1014;"><input id="ed-mc-no-clock" type="checkbox"' + (m.clockable === false ? ' checked' : '') + ' /> Non-Clockable Asset (e.g. Trailer — Hidden from Clock-On)</label>' +
             '</div>' +
             '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
               '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="ed-mc-vl-on" type="checkbox"' + (vl.enabled ? ' checked' : '') + ' /> VisionLink Telematics Enabled</label>' +
@@ -2855,12 +2866,7 @@
                 '<button type="button" data-action="open-job-hub" data-id="' + esc(j.id) + '" class="ind-btn" style="padding:7px 11px;background:#0099B8;color:#FFFFFF;font-size:10px;white-space:nowrap;">JOB HUB</button>' +
               '</div>' +
               (j.notes ? '<div style="font-size:13px;color:#334155;">' + esc(j.notes) + '</div>' : '') +
-              '<div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #CBD5E1;">' +
-                (j.status !== 'active' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="active" class="ind-btn" style="padding:5px 9px;background:#FFCD11;font-size:10px;">MOVE TO ACTIVE</button>' : '') +
-                (j.status !== 'waiting' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="waiting" class="ind-btn" style="padding:5px 9px;background:#E2E8F0;font-size:10px;">TO WAITING</button>' : '') +
-                (j.status !== 'completed' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="completed" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">COMPLETED</button>' : '') +
-                '<button type="button" data-action="confirm-delete-job" data-id="' + esc(j.id) + '" class="ind-btn" style="padding:5px 9px;background:#FEE2E2;color:#991B1B;font-size:10px;">DELETE JOB</button>' +
-              '</div>' +
+
             '</div>';
           }).join('');
         }
@@ -2912,7 +2918,7 @@
               : state.clients.map(function (c) {
                   return '<div class="ind-subcard" style="padding:9px 11px;display:flex;justify-content:space-between;align-items:center;">' +
                     '<div><div style="font-size:15px;font-weight:700;">' + esc(c.name) + '</div><div style="font-size:12px;color:#475569;">' + esc(c.phone || c.notes || 'Client') + '</div></div>' +
-                    '<button type="button" data-action="open-add-job-for-client" data-id="' + esc(c.id) + '" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">+ JOB</button>' +
+                    '<button type="button" data-action="open-client-hub" data-id="' + esc(c.id) + '" class="ind-btn" style="padding:5px 11px;background:#0099B8;color:#FFFFFF;font-size:10px;">HUB</button>' +
                   '</div>';
                 }).join('')) +
           '</div></section></div>';
@@ -4532,6 +4538,9 @@ function buildAdminTab() {
                 '<div><label style="display:block;font-weight:700;font-size:12px;margin-bottom:3px;">UNIT</label>' +
                 '<select id="mc-unit" class="ind-input" style="width:100%;padding:9px;"><option value="hrs">hrs</option><option value="kms">kms</option></select></div>' +
               '</div>' +
+              '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;border-left:4px solid #0099B8;">' +
+                '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#0D1014;"><input id="mc-no-clock" type="checkbox" /> Non-Clockable Asset (e.g. Trailer — Hidden from Clock-On)</label>' +
+              '</div>' +
               '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
                 '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="mc-vl-on" type="checkbox" /> Caterpillar VisionLink Equipped</label>' +
                 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
@@ -4919,6 +4928,7 @@ function buildAdminTab() {
             lastServiceSmu: smu,
             serviceInterval: interval,
             nextServiceDue: nextDueVal,
+            clockable: !document.getElementById('mc-no-clock').checked,
             urgentRepair: false,
             urgentJobNote: '',
             serviceHistory: [],
@@ -4956,6 +4966,7 @@ function buildAdminTab() {
           var edNextDue = parseFloat(document.getElementById('ed-mc-next-due').value);
           em.nextServiceDue = !isNaN(edNextDue) ? edNextDue : (em.smuHours + Number(em.serviceInterval || 250));
           em.unitType = document.getElementById('ed-mc-unit').value || 'hrs';
+          em.clockable = !document.getElementById('ed-mc-no-clock').checked;
           em.urgentRepair = document.getElementById('ed-mc-urgent').checked;
           em.urgentJobNote = document.getElementById('ed-mc-urgent-note').value.trim();
           if (!em.visionLink) em.visionLink = {};
