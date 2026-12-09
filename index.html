@@ -1323,31 +1323,24 @@
         return state.activeShifts[currentUserId] || null;
       }
 
-      function isClockableMachine(m) {
-        return !!(m && m.clockable !== false);
-      }
-
       function syncSelectedClockContext() {
         var sh = getActiveShift();
-        var availableJobs = state.jobs.filter(function (j) { return j.status === 'active'; });
-        var clockableMachines = state.machines.filter(isClockableMachine);
+        var availableJobs = state.jobs.filter(function (j) { return j.status !== 'completed'; });
         if (sh) {
           if (!selectedJobForClock || !availableJobs.some(function (j) { return j.id === selectedJobForClock; })) {
-            selectedJobForClock = (sh.jobId && availableJobs.some(function (j) { return j.id === sh.jobId; }))
-              ? sh.jobId
-              : (availableJobs[0] ? availableJobs[0].id : '');
+            selectedJobForClock = sh.jobId || (availableJobs[0] ? availableJobs[0].id : '');
           }
-          if (sh.machineId && clockableMachines.some(function (m) { return m.id === sh.machineId; })) {
+          if (sh.machineId && state.machines.some(function (m) { return m.id === sh.machineId; })) {
             selectedMachineForClock = sh.machineId;
-          } else if ((!selectedMachineForClock || !clockableMachines.some(function (m) { return m.id === selectedMachineForClock; })) && clockableMachines.length > 0) {
-            selectedMachineForClock = clockableMachines[0].id;
+          } else if ((!selectedMachineForClock || !state.machines.some(function (m) { return m.id === selectedMachineForClock; })) && state.machines.length > 0) {
+            selectedMachineForClock = state.machines[0].id;
           }
         } else {
           if ((!selectedJobForClock || !availableJobs.some(function (j) { return j.id === selectedJobForClock; })) && availableJobs.length > 0) {
             selectedJobForClock = availableJobs[0].id;
           }
-          if ((!selectedMachineForClock || !clockableMachines.some(function (m) { return m.id === selectedMachineForClock; })) && clockableMachines.length > 0) {
-            selectedMachineForClock = clockableMachines[0].id;
+          if ((!selectedMachineForClock || !state.machines.some(function (m) { return m.id === selectedMachineForClock; })) && state.machines.length > 0) {
+            selectedMachineForClock = state.machines[0].id;
           }
         }
       }
@@ -1620,16 +1613,15 @@
         var sc = getSiteCfg();
         var u = currentUser();
         var sh = getActiveShift();
-        var selectableJobs = state.jobs.filter(function (j) { return j.status === 'active'; });
-        var clockableMachines = state.machines.filter(isClockableMachine);
+        var selectableJobs = state.jobs.filter(function (j) { return j.status !== 'completed'; });
 
         var loggedInMach = (sh && sh.machineId) ? state.machines.find(function (m) { return m.id === sh.machineId; }) : null;
-        var dropdownMach = clockableMachines.find(function (m) { return m.id === selectedMachineForClock; }) || clockableMachines[0] || null;
+        var dropdownMach = state.machines.find(function (m) { return m.id === selectedMachineForClock; }) || state.machines[0] || null;
         var displayMach = loggedInMach || dropdownMach;
         var displayCat = displayMach ? getCategoryObj(displayMach.categoryId) : null;
 
         var loggedOnJob = (sh && sh.jobId) ? state.jobs.find(function (j) { return j.id === sh.jobId; }) : null;
-        var dropdownJob = selectableJobs.find(function (j) { return j.id === selectedJobForClock; }) || selectableJobs[0] || null;
+        var dropdownJob = state.jobs.find(function (j) { return j.id === selectedJobForClock; }) || selectableJobs[0] || null;
 
         var isHaulageMachine = !!(loggedInMach && isMachineHaulageCategory(loggedInMach));
         var autoArmed = !!(sh && loggedOnJob && isHaulageMachine);
@@ -1746,7 +1738,7 @@
         }
 
         html += '<select id="clock-machine-select-box" data-change="clock-machine" class="ind-input" style="width:100%;padding:11px;font-size:15px;">' +
-          clockableMachines.map(function (m) {
+          state.machines.map(function (m) {
             var catObj = getCategoryObj(m.categoryId);
             return '<option value="' + esc(m.id) + '"' + (selectedMachineForClock === m.id ? ' selected' : '') + '>' +
               esc(m.fleetNo) + ' — ' + esc(m.make || '') + ' ' + esc(m.model) + (catObj ? ' [' + esc(catObj.name) + ']' : '') +
@@ -2098,9 +2090,6 @@
               '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#991B1B;"><input id="ed-mc-urgent" type="checkbox"' + (m.urgentRepair ? ' checked' : '') + ' /> Urgent / Repair Work Needed</label>' +
               '<input id="ed-mc-urgent-note" type="text" value="' + esc(m.urgentJobNote || '') + '" placeholder="Urgent repair / to-do job listed on machine..." class="ind-input" style="padding:8px;font-size:13px;" />' +
             '</div>' +
-            '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;border-left:4px solid #0099B8;">' +
-              '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#0D1014;"><input id="ed-mc-no-clock" type="checkbox"' + (m.clockable === false ? ' checked' : '') + ' /> Non-Clockable Asset (e.g. Trailer — Hidden from Clock-On)</label>' +
-            '</div>' +
             '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
               '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="ed-mc-vl-on" type="checkbox"' + (vl.enabled ? ' checked' : '') + ' /> VisionLink Telematics Enabled</label>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
@@ -2351,52 +2340,6 @@
           return (tb || 0) - (ta || 0);
         });
         return sessions;
-      }
-
-      function openClientHubModal(clientId) {
-        var cl = state.clients.find(function (x) { return x.id === clientId; });
-        if (!cl) { toast('Client not found', 'err'); return; }
-        var clJobs = state.jobs.filter(function (j) { return j.clientId === cl.id; });
-        var activeJ = clJobs.filter(function (j) { return j.status === 'active'; });
-        var waitJ = clJobs.filter(function (j) { return j.status === 'waiting'; });
-        var doneJ = clJobs.filter(function (j) { return j.status === 'completed'; });
-
-        function renderJobGroup(title, list, badgeBg, badgeCol) {
-          return '<div class="ind-subcard" style="padding:10px;">' +
-            '<div style="margin-bottom:6px;"><span class="badge-chip" style="background:' + badgeBg + ';color:' + badgeCol + ';">' + esc(title) + ' (' + list.length + ')</span></div>' +
-            (list.length === 0
-              ? '<div style="font-size:13px;color:#64748B;">None</div>'
-              : '<div style="display:flex;flex-direction:column;gap:6px;">' + list.map(function (jb) {
-                  return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:2px;">' +
-                    '<strong style="font-size:14px;">' + esc(jb.title) + '</strong>' +
-                    '<button type="button" data-action="open-job-hub" data-id="' + esc(jb.id) + '" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">JOB HUB ↗</button>' +
-                  '</div>';
-                }).join('') + '</div>') +
-          '</div>';
-        }
-
-        openModal('CLIENT HUB • ' + cl.name, '' +
-          '<div style="display:flex;flex-direction:column;gap:12px;">' +
-            '<div class="black-carbon" style="padding:12px;border:2px solid #0099B8;border-radius:2px;">' +
-              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">' +
-                '<div>' +
-                  '<div class="font-mono" style="font-size:10px;color:#FFCD11;">CLIENT ACCOUNT</div>' +
-                  '<div style="font-size:18px;font-weight:700;color:#FFFFFF;margin-top:2px;">' + esc(cl.name) + '</div>' +
-                  (cl.phone ? '<div class="font-mono" style="font-size:12px;color:#0099B8;margin-top:3px;">☎ ' + esc(cl.phone) + '</div>' : '') +
-                  (cl.notes ? '<div style="font-size:12px;color:#CBD5E1;margin-top:3px;">' + esc(cl.notes) + '</div>' : '') +
-                '</div>' +
-                '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-                  '<button type="button" data-action="open-add-job-for-client" data-id="' + esc(cl.id) + '" class="ind-btn" style="padding:6px 10px;background:#0099B8;color:#FFFFFF;font-size:10px;">+ JOB</button>' +
-                  '
-                  '
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            renderJobGroup('ACTIVE JOBS', activeJ, '#16A34A', '#FFFFFF') +
-            renderJobGroup('WAITING JOBS', waitJ, '#0099B8', '#FFFFFF') +
-            renderJobGroup('COMPLETED JOBS', doneJ, '#475569', '#FFFFFF') +
-          '</div>'
-        );
       }
 
       function openJobHubModal(jobId, section) {
@@ -2912,7 +2855,12 @@
                 '<button type="button" data-action="open-job-hub" data-id="' + esc(j.id) + '" class="ind-btn" style="padding:7px 11px;background:#0099B8;color:#FFFFFF;font-size:10px;white-space:nowrap;">JOB HUB</button>' +
               '</div>' +
               (j.notes ? '<div style="font-size:13px;color:#334155;">' + esc(j.notes) + '</div>' : '') +
-
+              '<div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #CBD5E1;">' +
+                (j.status !== 'active' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="active" class="ind-btn" style="padding:5px 9px;background:#FFCD11;font-size:10px;">MOVE TO ACTIVE</button>' : '') +
+                (j.status !== 'waiting' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="waiting" class="ind-btn" style="padding:5px 9px;background:#E2E8F0;font-size:10px;">TO WAITING</button>' : '') +
+                (j.status !== 'completed' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="completed" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">COMPLETED</button>' : '') +
+                '<button type="button" data-action="confirm-delete-job" data-id="' + esc(j.id) + '" class="ind-btn" style="padding:5px 9px;background:#FEE2E2;color:#991B1B;font-size:10px;">DELETE JOB</button>' +
+              '</div>' +
             '</div>';
           }).join('');
         }
@@ -2964,6 +2912,7 @@
               : state.clients.map(function (c) {
                   return '<div class="ind-subcard" style="padding:9px 11px;display:flex;justify-content:space-between;align-items:center;">' +
                     '<div><div style="font-size:15px;font-weight:700;">' + esc(c.name) + '</div><div style="font-size:12px;color:#475569;">' + esc(c.phone || c.notes || 'Client') + '</div></div>' +
+                    '<button type="button" data-action="open-add-job-for-client" data-id="' + esc(c.id) + '" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">+ JOB</button>' +
                   '</div>';
                 }).join('')) +
           '</div></section></div>';
@@ -4544,42 +4493,6 @@ function buildAdminTab() {
             toast('Job moved to ' + jb.status.toUpperCase());
             renderCurrentTab();
           }
-        } else if (act === 'open-client-hub') {
-          openClientHubModal(el.getAttribute('data-id'));
-        } else if (act === 'open-edit-client') {
-          var ecl = state.clients.find(function (x) { return x.id === el.getAttribute('data-id'); });
-          if (!ecl) return;
-          openModal('Edit Client — ' + ecl.name, '' +
-            '<form data-form="edit-client" data-id="' + esc(ecl.id) + '" style="display:flex;flex-direction:column;gap:10px;">' +
-              '<div><label style="display:block;font-weight:700;font-size:12px;margin-bottom:4px;">CLIENT NAME</label>' +
-              '<input id="ed-cl-name" type="text" required value="' + esc(ecl.name) + '" class="ind-input" style="width:100%;padding:10px;" /></div>' +
-              '<div><label style="display:block;font-weight:700;font-size:12px;margin-bottom:4px;">PHONE / CONTACT</label>' +
-              '<input id="ed-cl-phone" type="text" value="' + esc(ecl.phone || '') + '" class="ind-input" style="width:100%;padding:10px;" /></div>' +
-              '<div><label style="display:block;font-weight:700;font-size:12px;margin-bottom:4px;">NOTES</label>' +
-              '<input id="ed-cl-notes" type="text" value="' + esc(ecl.notes || '') + '" class="ind-input" style="width:100%;padding:10px;" /></div>' +
-              '<button type="submit" class="ind-btn" style="padding:12px;background:#FFCD11;color:#0D1014;font-size:12px;">SAVE CLIENT</button>' +
-            '</form>'
-          );
-        } else if (act === 'confirm-delete-client') {
-          var dclId = el.getAttribute('data-id');
-          var dcl = state.clients.find(function (x) { return x.id === dclId; });
-          if (!dcl) return;
-          openModal('Confirm Delete Client', '' +
-            '<div style="display:flex;flex-direction:column;gap:12px;">' +
-              '<div style="font-size:15px;">Delete client <strong>' + esc(dcl.name) + '</strong>?</div>' +
-              '<div style="display:flex;gap:8px;">' +
-                '<button type="button" data-action="close-modal" class="ind-btn" style="flex:1;padding:11px;background:#E2E8F0;font-size:11px;">CANCEL</button>' +
-                '
-              '</div>' +
-            '</div>'
-          );
-        } else if (act === 'execute-delete-client') {
-          var rmClId = el.getAttribute('data-id');
-          state.clients = state.clients.filter(function (x) { return x.id !== rmClId; });
-          saveAppState();
-          closeModal();
-          toast('Client deleted');
-          renderCurrentTab();
         } else if (act === 'open-add-client') {
           openModal('Add Client', '' +
             '<form data-form="add-client" style="display:flex;flex-direction:column;gap:10px;">' +
@@ -4618,9 +4531,6 @@ function buildAdminTab() {
                 '<input id="mc-next-due" type="number" step="1" value="250" class="ind-input font-mono" style="width:100%;padding:9px;" /></div>' +
                 '<div><label style="display:block;font-weight:700;font-size:12px;margin-bottom:3px;">UNIT</label>' +
                 '<select id="mc-unit" class="ind-input" style="width:100%;padding:9px;"><option value="hrs">hrs</option><option value="kms">kms</option></select></div>' +
-              '</div>' +
-              '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;border-left:4px solid #0099B8;">' +
-                '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#0D1014;"><input id="mc-no-clock" type="checkbox" /> Non-Clockable Asset (e.g. Trailer — Hidden from Clock-On)</label>' +
               '</div>' +
               '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
                 '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="mc-vl-on" type="checkbox" /> Caterpillar VisionLink Equipped</label>' +
@@ -4972,18 +4882,6 @@ function buildAdminTab() {
             toast('Field note posted to Job Hub');
             openJobHubModal(jObj.id, 'notes');
           }
-        } else if (fType === 'edit-client') {
-          var eclObj = state.clients.find(function (x) { return x.id === form.getAttribute('data-id'); });
-          if (!eclObj) return;
-          var eclName = document.getElementById('ed-cl-name').value.trim();
-          if (!eclName) return;
-          eclObj.name = eclName;
-          eclObj.phone = document.getElementById('ed-cl-phone').value.trim();
-          eclObj.notes = document.getElementById('ed-cl-notes').value.trim();
-          saveAppState();
-          toast('Client updated');
-          renderCurrentTab();
-          openClientHubModal(eclObj.id);
         } else if (fType === 'add-client') {
           var clName = document.getElementById('cl-name').value.trim();
           if (!clName) return;
@@ -5021,7 +4919,6 @@ function buildAdminTab() {
             lastServiceSmu: smu,
             serviceInterval: interval,
             nextServiceDue: nextDueVal,
-            clockable: !document.getElementById('mc-no-clock').checked,
             urgentRepair: false,
             urgentJobNote: '',
             serviceHistory: [],
@@ -5059,7 +4956,6 @@ function buildAdminTab() {
           var edNextDue = parseFloat(document.getElementById('ed-mc-next-due').value);
           em.nextServiceDue = !isNaN(edNextDue) ? edNextDue : (em.smuHours + Number(em.serviceInterval || 250));
           em.unitType = document.getElementById('ed-mc-unit').value || 'hrs';
-          em.clockable = !document.getElementById('ed-mc-no-clock').checked;
           em.urgentRepair = document.getElementById('ed-mc-urgent').checked;
           em.urgentJobNote = document.getElementById('ed-mc-urgent-note').value.trim();
           if (!em.visionLink) em.visionLink = {};
