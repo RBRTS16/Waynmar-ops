@@ -9341,5 +9341,181 @@ setTimeout(function(){
 })();
 </script>
 
+
+<script id="waynmar-cycle-archive-v2">
+(function() {
+  /* WAYNMAR_CYCLE_ARCHIVE_MODAL_V2 */
+  if (window.__waynmarCycleArchiveV2) return;
+  window.__waynmarCycleArchiveV2 = true;
+
+  function collectState() {
+    var out = [];
+    if (typeof window.__waynmarGetState === "function") {
+      try { var s = window.__waynmarGetState(); if (s) out.push(s); } catch (e) {}
+    }
+    if (window.appState && typeof window.appState === "object") out.push(window.appState);
+    if (window.state && typeof window.state === "object") out.push(window.state);
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      try {
+        var raw = localStorage.getItem(k);
+        if (raw && (raw[0] === "{" || raw[0] === "[")) {
+          var p = JSON.parse(raw);
+          if (p && typeof p === "object") out.push(p);
+        }
+      } catch (e) {}
+    }
+    return out;
+  }
+
+  function findArchives() {
+    var states = collectState();
+    var found = [];
+    function scan(obj) {
+      if (!obj || typeof obj !== "object") return;
+      if (Array.isArray(obj)) {
+        obj.forEach(function(item) {
+          if (item && typeof item === "object" && (
+            item.closedAt || item.closedDate || item.cycle || item.cycleNumber ||
+            item.startDate || item.endDate || item.period || item.employees ||
+            item.hoursByEmployee || item.employeeHours || item.entries || item.logs
+          )) {
+            found.push(item);
+          }
+        });
+        return;
+      }
+      Object.keys(obj).forEach(function(key) {
+        if (/archiv|fortnight|cycle|payroll/i.test(key) && Array.isArray(obj[key])) {
+          obj[key].forEach(function(item) {
+            if (item && typeof item === "object") found.push(item);
+          });
+        } else if (typeof obj[key] === "object" && obj[key] !== null) {
+          scan(obj[key]);
+        }
+      });
+    }
+    states.forEach(scan);
+    return found;
+  }
+
+  function num(v) {
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function buildRows(rec) {
+    var map = {};
+    function add(emp, hrs, detail) {
+      var name = (emp || "Unknown").toString().trim() || "Unknown";
+      var h = num(hrs);
+      if (!map[name]) map[name] = { name: name, hours: 0, pay: 0, notes: [] };
+      map[name].hours += h;
+      if (detail) map[name].notes.push(detail);
+    }
+
+    if (rec && typeof rec === "object") {
+      ["employeeHours", "hoursByEmployee", "totalsByEmployee", "staffHours", "byEmployee"].forEach(function(k) {
+        var d = rec[k];
+        if (d && typeof d === "object" && !Array.isArray(d)) {
+          Object.keys(d).forEach(function(emp) {
+            var val = d[emp];
+            if (val && typeof val === "object") {
+              add(val.name || emp, val.hours != null ? val.hours : (val.totalHours != null ? val.totalHours : val.hrs), val.note || "");
+            } else {
+              add(emp, val, "");
+            }
+          });
+        }
+      });
+
+      ["employees", "employeeSummary", "summary", "rows", "entries", "logs", "shifts", "timesheets", "clockLogs"].forEach(function(k) {
+        var arr = rec[k];
+        if (Array.isArray(arr)) {
+          arr.forEach(function(item) {
+            if (!item || typeof item !== "object") return;
+            var emp = item.employeeName || item.employee || item.staffName || item.worker || item.user || item.name || "Employee";
+            var hrs = item.hours != null ? item.hours : (item.totalHours != null ? item.totalHours : (item.hrs != null ? item.hrs : item.duration));
+            var info = [item.date || item.day || "", item.job || item.jobName || item.vehicle || item.note || ""].filter(Boolean).join(" • ");
+            add(emp, hrs, info);
+          });
+        }
+      });
+    }
+
+    return Object.keys(map).map(function(k) { return map[k]; }).sort(function(a, b) { return b.hours - a.hours; });
+  }
+
+  function getModal() {
+    var m = document.getElementById("waynmar-cycle-modal");
+    if (m) return m;
+    m = document.createElement("div");
+    m.id = "waynmar-cycle-modal";
+    m.style.cssText = "display:none;position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,0.78);align-items:center;justify-content:center;padding:14px;";
+    m.innerHTML = [
+      "<div style='background:#12151b;color:#f9fafb;border:1px solid #333b4d;border-radius:12px;max-width:540px;width:100%;max-height:84vh;overflow:auto;padding:16px;font-family:system-ui,sans-serif;'>",
+      "  <div style='display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid #252b38;padding-bottom:10px;margin-bottom:12px;'>",
+      "    <div>",
+      "      <div id='wcm-title' style='font-size:16px;font-weight:700;'>Archived Fortnight</div>",
+      "      <div id='wcm-sub' style='font-size:12px;color:#9ca3af;margin-top:2px;'></div>",
+      "    </div>",
+      "    <button id='wcm-close' type='button' style='background:#262c3a;color:#fff;border:1px solid #40495e;border-radius:8px;padding:6px 12px;font-weight:600;'>Close</button>",
+      "  </div>",
+      "  <div id='wcm-list'></div>",
+      "  <details style='margin-top:12px;font-size:11px;color:#9ca3af;'><summary>Raw archive record</summary><pre id='wcm-raw' style='white-space:pre-wrap;word-break:break-word;background:#0b0d11;padding:8px;border-radius:6px;margin-top:6px;'></pre></details>",
+      "</div>"
+    ].join("");
+    document.body.appendChild(m);
+    m.addEventListener("click", function(e) {
+      if (e.target === m || e.target.id === "wcm-close") m.style.display = "none";
+    });
+    return m;
+  }
+
+  function showCycle(labelText) {
+    var list = findArchives();
+    var matched = list.find(function(r) {
+      var s = JSON.stringify(r || {});
+      return labelText && s.indexOf(labelText.slice(0, 18)) !== -1;
+    }) || list[0] || null;
+
+    var rows = buildRows(matched);
+    var m = getModal();
+    document.getElementById("wcm-title").textContent = labelText || (matched && (matched.label || matched.title || matched.cycle || "Archived Fortnight")) || "Archived Fortnight";
+    var tot = rows.reduce(function(a, b) { return a + b.hours; }, 0);
+    document.getElementById("wcm-sub").textContent = "Total: " + tot.toFixed(2) + "h across " + rows.length + " employee(s)";
+
+    var body = document.getElementById("wcm-list");
+    if (!rows.length) {
+      body.innerHTML = "<div style='padding:12px;background:#1a1f29;border-radius:8px;font-size:13px;color:#e5e7eb;'>Archive record found, but no per-employee hour fields were inside it. Expand 'Raw archive record' below to see what fields were saved.</div>";
+    } else {
+      body.innerHTML = rows.map(function(r) {
+        var notes = r.notes.length ? "<div style='margin-top:5px;font-size:12px;color:#9ca3af;'>" + r.notes.map(function(n) { return "<div>• " + n + "</div>"; }).join("") + "</div>" : "";
+        return "<div style='padding:10px 12px;margin-bottom:8px;background:#1a1f29;border:1px solid #2b3242;border-radius:8px;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;'>" +
+          "<span style='font-weight:700;'>" + r.name + "</span>" +
+          "<span style='font-weight:700;color:#fbbf24;'>" + r.hours.toFixed(2) + "h</span>" +
+          "</div>" + notes + "</div>";
+      }).join("");
+    }
+    document.getElementById("wcm-raw").textContent = matched ? JSON.stringify(matched, null, 2) : "No archive object matched in state/localStorage.";
+    m.style.display = "flex";
+  }
+
+  document.addEventListener("click", function(e) {
+    if (e.target && e.target.closest && e.target.closest("#waynmar-cycle-modal")) return;
+    var el = e.target && e.target.closest ? e.target.closest("div, li, tr, button, section, article") : null;
+    if (!el) return;
+    var txt = (el.innerText || el.textContent || "").trim();
+    if (!txt || txt.length > 350) return;
+    if (/Cycle\s*#\d+|Closed\s*\d{4}-\d{2}-\d{2}|ARCHIVED FORTNIGHTS/i.test(txt) && !/DANIEL DEVELOPER SUITE/i.test(txt)) {
+      e.preventDefault();
+      e.stopPropagation();
+      showCycle(txt.split("\n").filter(Boolean)[0]);
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
