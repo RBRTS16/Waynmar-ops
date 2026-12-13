@@ -9134,5 +9134,212 @@ setTimeout(function(){
 
 
 
+
+<script id="waynmar-archived-fortnight-js">
+(function() {
+  /* WAYNMAR_ARCHIVED_FORTNIGHT_VIEWER */
+  if (window.__waynmarArchiveViewerBound) return;
+  window.__waynmarArchiveViewerBound = true;
+
+  function getAppData() {
+    if (typeof window.__waynmarGetState === "function") {
+      var st = window.__waynmarGetState();
+      if (st && typeof st === "object") return st;
+    }
+    var keys = ["waynmarOpsState", "waynmar_state", "waynmarState", "state"];
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        var raw = localStorage.getItem(keys[i]);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") return parsed;
+        }
+      } catch (e) {}
+    }
+    if (window.appState && typeof window.appState === "object") return window.appState;
+    return {};
+  }
+
+  function numHours(val) {
+    var n = parseFloat(val);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function extractEmployeeBreakdown(archiveItem, fullState) {
+    var byEmp = {};
+    function addHours(empName, hrs, note) {
+      var name = (empName || "Unassigned").toString().trim() || "Unassigned";
+      var h = numHours(hrs);
+      if (!byEmp[name]) byEmp[name] = { name: name, hours: 0, entries: [] };
+      byEmp[name].hours += h;
+      byEmp[name].entries.push({ hours: h, note: note || "" });
+    }
+
+    if (archiveItem && typeof archiveItem === "object") {
+      var directMaps = [archiveItem.employeeHours, archiveItem.hoursByEmployee, archiveItem.totalsByEmployee, archiveItem.staffHours];
+      for (var m = 0; m < directMaps.length; m++) {
+        var mp = directMaps[m];
+        if (mp && typeof mp === "object" && !Array.isArray(mp)) {
+          Object.keys(mp).forEach(function(k) {
+            var v = mp[k];
+            if (typeof v === "object" && v !== null) addHours(v.name || k, v.hours || v.totalHours || v.hrs, v.role || "");
+            else addHours(k, v, "");
+          });
+        }
+      }
+
+      var listKeys = ["employees", "employeeSummary", "summary", "rows", "entries", "logs", "shifts", "timesheets", "clockEntries"];
+      for (var kIdx = 0; kIdx < listKeys.length; kIdx++) {
+        var arr = archiveItem[listKeys[kIdx]];
+        if (Array.isArray(arr)) {
+          arr.forEach(function(item) {
+            if (!item || typeof item !== "object") return;
+            var emp = item.employeeName || item.employee || item.staffName || item.worker || item.user || item.name || "Employee";
+            var hrs = item.hours != null ? item.hours : (item.totalHours != null ? item.totalHours : (item.hrs != null ? item.hrs : item.durationHours));
+            var label = item.date || item.jobName || item.job || item.vehicle || item.label || "";
+            addHours(emp, hrs, label);
+          });
+        }
+      }
+    }
+
+    if (Object.keys(byEmp).length === 0 && archiveItem && (archiveItem.startDate || archiveItem.from || archiveItem.start || archiveItem.periodStart)) {
+      var sRaw = archiveItem.startDate || archiveItem.from || archiveItem.start || archiveItem.periodStart;
+      var eRaw = archiveItem.endDate || archiveItem.to || archiveItem.end || archiveItem.periodEnd;
+      var sMs = Date.parse(sRaw);
+      var eMs = Date.parse(eRaw);
+      var pool = [];
+      ["entries", "logs", "shifts", "timesheets", "clockLogs", "clockEntries"].forEach(function(pk) {
+        if (Array.isArray(fullState[pk])) pool = pool.concat(fullState[pk]);
+      });
+      pool.forEach(function(rec) {
+        if (!rec || typeof rec !== "object") return;
+        var dRaw = rec.date || rec.day || rec.clockIn || rec.startTime || rec.createdAt;
+        var dMs = Date.parse(dRaw);
+        if (!isNaN(sMs) && !isNaN(eMs) && !isNaN(dMs)) {
+          if (dMs < sMs || dMs > eMs + 86399999) return;
+        }
+        var emp = rec.employeeName || rec.employee || rec.staffName || rec.worker || rec.user || "Employee";
+        var hrs = rec.hours != null ? rec.hours : (rec.totalHours != null ? rec.totalHours : rec.hrs);
+        addHours(emp, hrs, dRaw || rec.job || "");
+      });
+    }
+
+    return Object.keys(byEmp).map(function(k) { return byEmp[k]; }).sort(function(a, b) { return b.hours - a.hours; });
+  }
+
+  function findArchiveRecords(state) {
+    var candidates = [];
+    if (!state || typeof state !== "object") return candidates;
+    var keys = Object.keys(state);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (/archiv|fortnight|payperiod|pay_period|history/i.test(k) && Array.isArray(state[k])) {
+        candidates = candidates.concat(state[k]);
+      }
+    }
+    return candidates;
+  }
+
+  function ensureModal() {
+    var el = document.getElementById("waynmar-fortnight-modal");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "waynmar-fortnight-modal";
+    el.style.cssText = "display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.72);align-items:center;justify-content:center;padding:16px;";
+    el.innerHTML = [
+      "<div style='background:#14171d;color:#f3f4f6;border:1px solid #2e3440;border-radius:12px;max-width:520px;width:100%;max-height:82vh;overflow:auto;padding:18px;font-family:system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.5);'>",
+      "  <div style='display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #262b36;padding-bottom:10px;margin-bottom:12px;'>",
+      "    <div>",
+      "      <div id='wfm-title' style='font-size:17px;font-weight:700;'>Archived Fortnight Hours</div>",
+      "      <div id='wfm-subtitle' style='font-size:12px;color:#9ca3af;margin-top:2px;'></div>",
+      "    </div>",
+      "    <button type='button' id='wfm-close' style='background:#252a34;color:#fff;border:1px solid #3a4150;border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer;'>Close</button>",
+      "  </div>",
+      "  <div id='wfm-body'></div>",
+      "</div>"
+    ].join("");
+    document.body.appendChild(el);
+    el.addEventListener("click", function(ev) {
+      if (ev.target === el || ev.target.id === "wfm-close") {
+        el.style.display = "none";
+      }
+    });
+    return el;
+  }
+
+  function openFortnightBreakdown(labelText, indexHint) {
+    var state = getAppData();
+    var archives = findArchiveRecords(state);
+    var record = null;
+    if (typeof indexHint === "number" && archives[indexHint]) {
+      record = archives[indexHint];
+    } else if (labelText) {
+      record = archives.find(function(item) {
+        var str = JSON.stringify(item || {});
+        return str.indexOf(labelText.slice(0, 24)) !== -1;
+      }) || null;
+    }
+
+    var rows = extractEmployeeBreakdown(record, state);
+    var modal = ensureModal();
+    var titleEl = document.getElementById("wfm-title");
+    var subEl = document.getElementById("wfm-subtitle");
+    var bodyEl = document.getElementById("wfm-body");
+
+    var periodTitle = (record && (record.label || record.title || record.name || record.period || (record.startDate && record.endDate ? (record.startDate + " to " + record.endDate) : ""))) || labelText || "Archived Fortnight";
+    titleEl.textContent = periodTitle;
+
+    var totalHrs = rows.reduce(function(acc, r) { return acc + r.hours; }, 0);
+    subEl.textContent = "Total Hours: " + totalHrs.toFixed(2) + "h across " + rows.length + " employee(s)";
+
+    if (!rows.length) {
+      bodyEl.innerHTML = "<div style='padding:12px;background:#1c2029;border-radius:8px;color:#d1d5db;font-size:13px;'>No per-employee hour entries were attached to this archive snapshot.</div>";
+    } else {
+      bodyEl.innerHTML = rows.map(function(r) {
+        var detailHtml = r.entries && r.entries.length
+          ? "<div style='margin-top:6px;font-size:12px;color:#9ca3af;'>" + r.entries.map(function(e) {
+              return "<div>• " + (e.note ? e.note + " — " : "") + e.hours.toFixed(2) + "h</div>";
+            }).join("") + "</div>"
+          : "";
+        return "<div style='padding:10px 12px;margin-bottom:8px;background:#1c2029;border:1px solid #2a303c;border-radius:8px;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;'>" +
+          "<span style='font-weight:700;font-size:14px;'>" + r.name + "</span>" +
+          "<span style='font-weight:700;font-size:14px;color:#fbbf24;'>" + r.hours.toFixed(2) + " hrs</span>" +
+          "</div>" + detailHtml + "</div>";
+      }).join("");
+    }
+
+    modal.style.display = "flex";
+  }
+
+  document.addEventListener("click", function(ev) {
+    var target = ev.target;
+    if (!target) return;
+    if (target.closest && target.closest("#waynmar-fortnight-modal")) return;
+
+    var card = target.closest ? target.closest("button, [role='button'], .card, .archive-item, .fortnight-item, tr, li, div") : null;
+    if (!card) return;
+    var txt = (card.innerText || card.textContent || "").trim();
+    if (!txt) return;
+
+    var isArchivedRow = /archived/i.test(txt) && (/fortnight|hrs|hours|period|\d{4}-\d{2}-\d{2}/i.test(txt)) && txt.length < 320;
+    var hasArchiveAttr = card.hasAttribute("data-archive-id") || card.hasAttribute("data-fortnight-id") || /archive/i.test(card.className || "");
+
+    if (isArchivedRow || hasArchiveAttr) {
+      var parent = card.parentElement;
+      var idx = 0;
+      if (parent) {
+        var siblings = Array.prototype.filter.call(parent.children, function(ch) {
+          return /archived/i.test(ch.innerText || ch.textContent || "");
+        });
+        idx = siblings.indexOf(card);
+      }
+      openFortnightBreakdown(txt.split("\n")[0], idx >= 0 ? idx : 0);
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
