@@ -6802,5 +6802,106 @@ setTimeout(function(){
   else document.addEventListener("DOMContentLoaded", loop);
 })();
 </script>
+
+<script id="waynmar-archived-cycles-v13">
+(function() {
+  if (window.__waynmarArchivedCyclesV13) return;
+  window.__waynmarArchivedCyclesV13 = true;
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, function(m) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
+    });
+  }
+
+  function getClosedCycles() {
+    var pools = [];
+    if (typeof state !== "undefined" && state && Array.isArray(state.closedPayCycles)) pools.push(state.closedPayCycles);
+    if (window.appState && window.appState !== state && Array.isArray(window.appState.closedPayCycles)) pools.push(window.appState.closedPayCycles);
+    for (var i = 0; i < localStorage.length; i++) {
+      try {
+        var raw = localStorage.getItem(localStorage.key(i));
+        if (raw && raw[0] === "{") {
+          var parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.closedPayCycles) && parsed.closedPayCycles.length) {
+            pools.push(parsed.closedPayCycles);
+          }
+        }
+      } catch (e) {}
+    }
+    return pools.length ? pools[0] : [];
+  }
+
+  function openArchivedCycleModal(rec) {
+    if (!rec) return;
+    var title = "Cycle #" + (rec.cycleNumber || "") + " (" + (rec.startDate || "") + " → " + (rec.endDate || "") + ")";
+    var closedTxt = rec.closedAt ? String(rec.closedAt).slice(0, 19).replace("T", " ") : "Archived";
+    var summaryRows = "";
+
+    if (Array.isArray(rec.employees) && rec.employees.length) {
+      summaryRows = rec.employees.map(function(e) {
+        var nm = e.name || e.userName || "Operator";
+        var hrs = e.netHours !== undefined ? Number(e.netHours).toFixed(2) + "h" : (e.hours !== undefined ? Number(e.hours).toFixed(2) + "h" : "");
+        return "<div style='padding:7px 9px;background:#161C24;color:#FFF;border-left:3px solid #FFCD11;margin-bottom:5px;display:flex;justify-content:space-between;'>" +
+          "<span style='font-weight:700;font-size:12px;'>" + esc(nm) + "</span>" +
+          "<span style='font-size:11px;color:#FFCD11;font-weight:800;'>" + esc(hrs) + "</span></div>";
+      }).join("");
+    } else if (Array.isArray(rec.shifts) && rec.shifts.length) {
+      summaryRows = rec.shifts.map(function(s) {
+        var nm = s.userName || s.name || "Shift";
+        var dt = s.date || "";
+        var hrs = s.netHours !== undefined ? Number(s.netHours).toFixed(2) + "h" : "";
+        return "<div style='padding:7px 9px;background:#161C24;color:#FFF;border-left:3px solid #0099B8;margin-bottom:5px;display:flex;justify-content:space-between;'>" +
+          "<span style='font-size:12px;'>" + esc(dt + (dt ? " • " : "") + nm) + "</span>" +
+          "<span style='font-size:11px;color:#7DD3FC;font-weight:800;'>" + esc(hrs) + "</span></div>";
+      }).join("");
+    } else {
+      summaryRows = "<pre style='white-space:pre-wrap;font-size:11px;background:#F1F5F9;padding:8px;border:1px solid #CBD5E1;max-height:260px;overflow:auto;'>" + esc(JSON.stringify(rec, null, 2)) + "</pre>";
+    }
+
+    if (typeof window.openModal === "function") {
+      window.openModal(
+        title,
+        "<div style='display:flex;flex-direction:column;gap:8px;'>" +
+        "  <div style='font-size:12px;color:#475569;'>Closed: <strong>" + esc(closedTxt) + "</strong></div>" +
+        summaryRows +
+        "</div>"
+      );
+    }
+  }
+
+  function tagArchivedCycleCards() {
+    var cycles = getClosedCycles();
+    if (!cycles.length) return;
+    document.querySelectorAll("div, section, li").forEach(function(el) {
+      if (!el || el.children.length > 4) return;
+      var txt = (el.innerText || el.textContent || "").trim();
+      var m = txt.match(/Cycle\s*#\s*(\d+)/i);
+      if (m && /Closed/i.test(txt)) {
+        el.style.cursor = "pointer";
+        el.setAttribute("data-v13-cycle-num", m[1]);
+      }
+    });
+  }
+
+  document.addEventListener("click", function(ev) {
+    var card = ev.target && ev.target.closest ? ev.target.closest("[data-v13-cycle-num]") : null;
+    if (!card) return;
+    var num = card.getAttribute("data-v13-cycle-num");
+    var cycles = getClosedCycles();
+    var rec = cycles.find(function(c) { return String(c.cycleNumber) === String(num); }) || cycles[0];
+    if (rec) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      openArchivedCycleModal(rec);
+    }
+  }, true);
+
+  setInterval(tagArchivedCycleCards, 1200);
+  if (document.readyState !== "loading") tagArchivedCycleCards();
+  else document.addEventListener("DOMContentLoaded", tagArchivedCycleCards);
+})();
+</script>
 </body>
 </html>
