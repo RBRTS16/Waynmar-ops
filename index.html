@@ -7076,5 +7076,323 @@ setTimeout(function(){
   }, true);
 })();
 </script>
+
+<script id="waynmar-vl-webview-hook">
+(function() {
+  if (window.__waynmarFullHook) return;
+  window.__waynmarFullHook = true;
+
+  function showBootFailure(msg) {
+    try {
+      var bar = document.getElementById("__waynmar_boot_err");
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "__waynmar_boot_err";
+        bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#7f1d1d;color:#fff;font:11px/1.35 monospace;padding:8px;white-space:pre-wrap;word-break:break-all;max-height:40vh;overflow:auto;";
+        (document.body || document.documentElement).appendChild(bar);
+      }
+      bar.textContent = "[BOOT ERR] " + msg;
+    } catch (_) {}
+  }
+  window.addEventListener("error", function(ev) {
+    var f = (ev.filename || "").split("/").pop() || "inline";
+    showBootFailure((ev.message || ev) + " @ " + f + ":" + (ev.lineno || 0));
+  });
+  window.addEventListener("unhandledrejection", function(ev) {
+    var r = ev && ev.reason;
+    showBootFailure("Promise: " + (r && (r.stack || r.message) || r));
+  });
+
+  var VL_KEY = "waynmar_vl_primary_capture_v1";
+  var vlBound = false;
+  var isUpdatingDom = false;
+  var mountTimer = null;
+  window.__vlStagedAssets = window.__vlStagedAssets || [];
+  window.__vlLastPushDebug = "";
+
+  try {
+    var rawSaved = window.localStorage.getItem(VL_KEY);
+    if (rawSaved) {
+      var arrSaved = JSON.parse(rawSaved);
+      if (Array.isArray(arrSaved)) window.__vlStagedAssets = arrSaved;
+    }
+  } catch (_) {}
+
+  function normSerial(v) {
+    return String(v == null ? "" : v).trim().toUpperCase();
+  }
+
+  function machineIds(m) {
+    if (!m || typeof m !== "object") return [];
+    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
+    return [
+      m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.fleetNo, m.unitNo, m.code, m.id,
+      vl.serialNumber, vl.serialPin, vl.pin, vl.assetId
+    ].filter(Boolean).map(normSerial);
+  }
+
+  function applyCapture(m, item) {
+    if (!m || typeof m !== "object" || !item) return false;
+    var changed = false;
+    var hrs = (typeof item.smuHours === "number" && !isNaN(item.smuHours)) ? item.smuHours : null;
+    var fuel = (typeof item.fuelLevel === "number" && !isNaN(item.fuelLevel)) ? item.fuelLevel : null;
+    var loc = (item.location && String(item.location).trim()) ? String(item.location).trim() : null;
+    var mdl = (item.model && String(item.model).trim()) ? String(item.model).trim().replace(/^\|\s*/, "") : "";
+
+    if (mdl && !m.model) m.model = mdl;
+    if (hrs !== null) {
+      m.smuHours = hrs; m.hours = hrs; m.engineHours = hrs; m.serviceHours = hrs; m.meterHours = hrs;
+      if ("reading" in m) m.reading = hrs;
+      changed = true;
+    }
+    if (fuel !== null) {
+      m.fuelLevel = fuel; m.fuelPct = fuel; m.fuelPercent = fuel; m.fuel = fuel; m.fuelRemainingPercent = fuel;
+      changed = true;
+    }
+    if (loc) {
+      m.location = loc; m.lastLocation = loc; m.address = loc; m.site = loc;
+      changed = true;
+    }
+    if (!m.visionLink || typeof m.visionLink !== "object") m.visionLink = {};
+    m.visionLink.enabled = true;
+    m.visionLink.sourceMode = "webview-live-capture-only";
+    if (!m.visionLink.serialPin && item.serialNumber) m.visionLink.serialPin = normSerial(item.serialNumber);
+    m.visionLink.lastSyncAt = new Date().toISOString();
+    if (hrs !== null) { m.visionLink.smuHours = hrs; m.visionLink.hours = hrs; m.visionLink.workingHours = hrs; m.visionLink.engineHours = hrs; }
+    if (fuel !== null) { m.visionLink.fuelLevel = fuel; m.visionLink.fuelPct = fuel; m.visionLink.fuelPercent = fuel; m.visionLink.fuel = fuel; m.visionLink.fuelRemainingPercent = fuel; }
+    if (loc) { m.visionLink.location = loc; m.visionLink.address = loc; }
+    return changed;
+  }
+
+  function buildAssetMachine(item) {
+    var ser = normSerial(item.serialNumber);
+    var mdl = (item.model && String(item.model).trim()) ? String(item.model).trim().replace(/^\|\s*/, "") : "VisionLink Asset";
+    var hrs = (typeof item.smuHours === "number" && !isNaN(item.smuHours)) ? item.smuHours : null;
+    var fuel = (typeof item.fuelLevel === "number" && !isNaN(item.fuelLevel)) ? item.fuelLevel : null;
+    var loc = (item.location && String(item.location).trim()) ? String(item.location).trim() : null;
+    return {
+      id: ser, assetId: ser, serialNumber: ser, serial: ser,
+      name: ser + " - " + mdl, model: mdl, category: "Uncategorised",
+      smuHours: hrs, hours: hrs, engineHours: hrs, reading: hrs != null ? hrs : 0,
+      fuelLevel: fuel, fuelPct: fuel, fuel: fuel, fuelRemainingPercent: fuel,
+      location: loc, address: loc,
+      visionLink: {
+        enabled: true, serialPin: ser, sourceMode: "webview-live-capture-only",
+        smuHours: hrs, hours: hrs, fuelLevel: fuel, fuelRemainingPercent: fuel, location: loc,
+        lastSyncAt: new Date().toISOString()
+      }
+    };
+  }
+
+  function syncArray(arr, stagedMap) {
+    if (!Array.isArray(arr)) return { synced: 0, created: 0, mutated: false };
+    var synced = 0, created = 0, mutated = false, matched = {};
+    arr.forEach(function(m) {
+      if (!m || typeof m !== "object") return;
+      var ids = machineIds(m), hit = null;
+      for (var k = 0; k < ids.length; k++) { if (stagedMap[ids[k]]) { hit = ids[k]; break; } }
+      if (!hit) return;
+      matched[hit] = true;
+      if (applyCapture(m, stagedMap[hit])) { synced++; mutated = true; }
+    });
+    Object.keys(stagedMap).forEach(function(ser) {
+      if (!matched[ser]) { arr.push(buildAssetMachine(stagedMap[ser])); created++; mutated = true; }
+    });
+    return { synced: synced, created: created, mutated: mutated };
+  }
+
+  var origSetItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function(key, value) {
+    var outVal = value;
+    try {
+      var staged = window.__vlStagedAssets || [];
+      if (key && key !== VL_KEY && staged.length && typeof value === "string" && value.indexOf("machines") !== -1) {
+        var parsed = JSON.parse(value);
+        if (parsed && Array.isArray(parsed.machines)) {
+          var stagedMap = {};
+          staged.forEach(function(it) { var s = normSerial(it && it.serialNumber); if (s) stagedMap[s] = it; });
+          var r = syncArray(parsed.machines, stagedMap);
+          if (r.mutated) outVal = JSON.stringify(parsed);
+        }
+      }
+    } catch (_) {}
+    return origSetItem.call(this, key, outVal);
+  };
+
+  window.forcePrimaryCaptureToMachines = function(listOverride) {
+    var list = Array.isArray(listOverride) ? listOverride : (window.__vlStagedAssets || []);
+    if (!list.length) { if (typeof toast === "function") toast("No WebView live capture data yet", "err"); return 0; }
+    var stagedMap = {};
+    list.forEach(function(it) { var s = normSerial(it && it.serialNumber); if (s) stagedMap[s] = it; });
+    var synced = 0, created = 0, stores = 0;
+    try { if (typeof state === "object" && state && Array.isArray(state.machines)) { var r0 = syncArray(state.machines, stagedMap); synced += r0.synced; created += r0.created; } } catch (_) {}
+    try {
+      for (var n = 0; n < window.localStorage.length; n++) {
+        var key = window.localStorage.key(n);
+        if (!key || key === VL_KEY) continue;
+        var raw = window.localStorage.getItem(key);
+        if (!raw || raw.indexOf("machines") === -1) continue;
+        try {
+          var parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.machines)) {
+            var r1 = syncArray(parsed.machines, stagedMap);
+            synced += r1.synced; created += r1.created;
+            if (r1.mutated) { origSetItem.call(window.localStorage, key, JSON.stringify(parsed)); stores++; }
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    try { if (typeof saveAppState === "function") saveAppState(); } catch (_) {}
+    window.__vlLastPushDebug = "webview-only synced:" + synced + " created:" + created + " stores:" + stores + " @ " + new Date().toLocaleTimeString();
+    renderPanel();
+    if (typeof toast === "function") toast("Live capture synced " + synced + ", added " + created, "ok");
+    return synced + created;
+  };
+
+  window.pushStagedVisionLinkToFleet = function() { return window.forcePrimaryCaptureToMachines(window.__vlStagedAssets || []); };
+
+  function stageAssets(raw) {
+    if (!raw) return;
+    var list = raw;
+    if (typeof raw === "string") { try { list = JSON.parse(raw); } catch (_) { return; } }
+    if (!Array.isArray(list)) return;
+    var map = {};
+    window.__vlStagedAssets.forEach(function(x) { if (x && x.serialNumber) map[normSerial(x.serialNumber)] = Object.assign({}, x); });
+    list.forEach(function(item) {
+      if (!item || !item.serialNumber) return;
+      var k = normSerial(item.serialNumber), prev = map[k] || {};
+      map[k] = {
+        serialNumber: k,
+        model: (item.model && String(item.model).trim()) ? String(item.model).trim() : (prev.model || ""),
+        smuHours: (typeof item.smuHours === "number" && !isNaN(item.smuHours)) ? item.smuHours : (prev.smuHours != null ? prev.smuHours : null),
+        fuelLevel: (typeof item.fuelLevel === "number" && !isNaN(item.fuelLevel)) ? item.fuelLevel : (prev.fuelLevel != null ? prev.fuelLevel : null),
+        location: (item.location && String(item.location).trim()) ? String(item.location).trim() : (prev.location || ""),
+        capturedAt: item.capturedAt || new Date().toISOString()
+      };
+    });
+    window.__vlStagedAssets = Object.keys(map).map(function(k) { return map[k]; });
+    try { origSetItem.call(window.localStorage, VL_KEY, JSON.stringify(window.__vlStagedAssets)); } catch (_) {}
+    window.forcePrimaryCaptureToMachines(window.__vlStagedAssets);
+    renderPanel();
+  }
+
+  function {
+    if (!document.body) return;
+    var forms = document.querySelectorAll("form[data-form=\"vl-import-payload\"]");
+    for (var f = 0; f < forms.length; f++) if (forms[f] && forms[f].isConnected) forms[f].style.display = "none";
+    var pingBtn = document.querySelector("button[data-action=\"vl-simulate-ping\"]");
+    if (pingBtn && pingBtn.isConnected) pingBtn.style.display = "none";
+  }
+
+  function renderPanel() {
+    if (isUpdatingDom || !document.body) return;
+    var box = document.getElementById("vl-staged-capture-box");
+    if (!box || !box.isConnected) return;
+    var list = window.__vlStagedAssets || [];
+    var sumEl = document.getElementById("vl-staged-summary");
+    var jsonEl = document.getElementById("vl-staged-json");
+    var dbgEl = document.getElementById("vl-push-debug");
+    var nextSum = !list.length ? "WebView Live Capture Only: Open WebView Live Capture & view Asset cards." : list.map(function(it) { return it.serialNumber + (it.model ? (" (" + it.model + ")") : "") + ": " + (it.smuHours != null ? it.smuHours + "h" : "null") + ", " + (it.fuelLevel != null ? it.fuelLevel + "%" : "null") + (it.location ? (" @ " + it.location) : ""); }).join("\n");
+    var nextJson = JSON.stringify(list, null, 2);
+    var nextDbg = window.__vlLastPushDebug || ("Ready (" + list.length + " staged)");
+    isUpdatingDom = true;
+    try {
+      if (sumEl && sumEl.isConnected && sumEl.textContent !== nextSum) sumEl.textContent = nextSum;
+      if (jsonEl && jsonEl.isConnected && jsonEl.textContent !== nextJson) jsonEl.textContent = nextJson;
+      if (dbgEl && dbgEl.isConnected && dbgEl.textContent !== nextDbg) dbgEl.textContent = nextDbg;
+    } catch (_) {} finally { isUpdatingDom = false; }
+  }
+
+  function mountHubPanel() {
+    if (isUpdatingDom || !document.body) return;
+    
+    var existing = document.getElementById("vl-staged-capture-box");
+    if (existing && existing.isConnected) { renderPanel(); return; }
+    var anchor = document.querySelector("button[data-action=\"vl-simulate-ping\"]") || document.getElementById("vl-webview-top-btn");
+    if (!anchor || !anchor.isConnected || !anchor.parentNode) return;
+    isUpdatingDom = true;
+    try {
+      var wrap = document.createElement("div");
+      wrap.id = "vl-staged-capture-box";
+      wrap.style.cssText = "display:block;margin-top:8px;padding:8px;width:100%;max-width:100%;box-sizing:border-box;border-radius:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(34,197,94,0.5);color:#F8FAFC;font-size:11px;";
+      wrap.innerHTML = ["<div style=\"display:block;font-weight:700;color:#FACC15;font-size:11px;\">WEBVIEW LIVE CAPTURE (ONLY TELEMETRY SOURCE)</div>", "<div id=\"vl-staged-summary\" style=\"display:block;margin-top:4px;white-space:pre-line;word-break:break-word;line-height:1.35;color:#E2E8F0;\"></div>", "<button id=\"vl-push-to-fleet-btn\" type=\"button\" style=\"display:block;margin-top:8px;width:100%;box-sizing:border-box;padding:8px 10px;border:none;border-radius:6px;background:#FACC15;color:#111827;font-weight:800;font-size:12px;cursor:pointer;\">FORCE PUSH TO ALL MACHINES</button>", "<div id=\"vl-push-debug\" style=\"display:block;margin-top:4px;color:#94A3B8;font-size:10px;word-break:break-all;\"></div>", "<pre id=\"vl-staged-json\" style=\"display:block;margin-top:6px;width:100%;box-sizing:border-box;max-height:110px;overflow:auto;background:#020617;padding:6px;border-radius:4px;color:#86EFAC;font-size:10px;white-space:pre-wrap;word-break:break-all;\">[]</pre>"].join("");
+      anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+    } catch (_) {} finally { isUpdatingDom = false; }
+    renderPanel();
+  }
+
+  function scheduleMount() {
+    if (isUpdatingDom || mountTimer) return;
+    mountTimer = setTimeout(function() { mountTimer = null; mountHubPanel(); }, 120);
+  }
+
+  window.openVisionLinkLiveCapture = async function() {
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (!pl) { if (typeof toast === "function") toast("VisionLinkCapture plugin missing", "err"); return; }
+    if (!vlBound && typeof pl.addListener === "function") {
+      vlBound = true;
+      pl.addListener("visionlinkFeedCaptured", function(ev) { if (ev && ev.payload) stageAssets(ev.payload); });
+    }
+    try {
+      var res = await pl.openPortal({ url: "https://vl.cat.com" });
+      if (res && res.payload) stageAssets(res.payload);
+      window.forcePrimaryCaptureToMachines(window.__vlStagedAssets);
+      scheduleMount();
+      setTimeout(renderPanel, 150);
+    } catch (e) {
+      if (typeof toast === "function") toast("WebView error: " + (e && e.message ? e.message : e), "err");
+    }
+  };
+
+  document.addEventListener("click", function(ev) {
+    var el = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("button, [data-action]") : null;
+    if (!el) return;
+    if (el.id === "vl-webview-top-btn") { ev.preventDefault(); if (typeof window.openVisionLinkLiveCapture === "function") window.openVisionLinkLiveCapture(); return; }
+    if (el.id === "vl-push-to-fleet-btn") { ev.preventDefault(); if (typeof window.forcePrimaryCaptureToMachines === "function") window.forcePrimaryCaptureToMachines(); return; }
+    if (el.getAttribute("data-action") === "open-visionlink-hub") { setTimeout(function() { try { if (typeof openVisionLinkHubModal === "function") openVisionLinkHubModal(); } catch (_) {} mountHubPanel(); }, 40); }
+  }, false);
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scheduleMount);
+  else scheduleMount();
+})();
+</script>
+<script id="waynmar-vl-live-capture-btn">
+(function() {
+  if (window.__waynmarVlLiveCaptureBtn) return;
+  window.__waynmarVlLiveCaptureBtn = true;
+
+  function addCaptureBtn() {
+    document.querySelectorAll("button").forEach(function(b) {
+      if (!b || b.dataset.vlCapAdded) return;
+      var t = (b.innerText || b.textContent || "").trim().toUpperCase();
+      if (t === "TEST LIVE FLEET PING" && b.parentElement && !b.parentElement.querySelector("[data-vl-live-capture='1']")) {
+        var cap = document.createElement("button");
+        cap.type = "button";
+        cap.className = b.className || "ind-btn";
+        cap.setAttribute("data-vl-live-capture", "1");
+        cap.style.cssText = "width:100%;padding:11px 14px;background:#0099B8;color:#FFFFFF;font-weight:900;font-size:12px;margin-top:8px;cursor:pointer;";
+        cap.textContent = "OPEN VISIONLINK LIVE WEB CAPTURE";
+        cap.addEventListener("click", function(ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof window.openVisionLinkLiveCapture === "function") {
+            window.openVisionLinkLiveCapture();
+          } else if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture && typeof window.Capacitor.Plugins.VisionLinkCapture.openPortal === "function") {
+            window.Capacitor.Plugins.VisionLinkCapture.openPortal({ url: "https://vl.cat.com" });
+          } else if (typeof toast === "function") {
+            toast("VisionLinkCapture plugin not available in this context", "err");
+          }
+        });
+        b.dataset.vlCapAdded = "1";
+        b.parentElement.insertBefore(cap, b.nextSibling);
+      }
+    });
+  }
+
+  setInterval(addCaptureBtn, 900);
+  if (document.readyState !== "loading") addCaptureBtn();
+  else document.addEventListener("DOMContentLoaded", addCaptureBtn);
+})();
+</script>
 </body>
 </html>
