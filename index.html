@@ -6187,17 +6187,18 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-hub-contacts-notif-v7">
+
+<script id="waynmar-bridge-hub-v8">
 (function() {
-  if (window.__waynmarHubContactsNotifV7) return;
-  window.__waynmarHubContactsNotifV7 = true;
+  if (window.__waynmarBridgeHubV8) return;
+  window.__waynmarBridgeHubV8 = true;
 
-  var lastNotifiedClockIn = 0;
+  var lastBridgeKey = "";
 
-  function safeStr(v) {
-    if (v === null || v === undefined) return "";
+  function fmtContact(v) {
+    if (!v) return "";
     if (typeof v === "string" || typeof v === "number") return String(v).trim();
-    if (Array.isArray(v)) return v.map(safeStr).filter(Boolean).join(", ");
+    if (Array.isArray(v)) return v.map(fmtContact).filter(Boolean).join(" • ");
     if (typeof v === "object") {
       return [
         v.name || v.fullName || v.contactName || v.person || "",
@@ -6209,22 +6210,20 @@ setTimeout(function(){
     return "";
   }
 
-  function findCurrentActiveShift() {
-    var sources = [];
-    if (typeof state !== "undefined" && state && typeof state === "object") sources.push(state);
-    if (window.appState && typeof window.appState === "object") sources.push(window.appState);
-    if (window.state && typeof window.state === "object") sources.push(window.state);
+  function getActiveShiftForCurrentUser() {
+    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
+    var pools = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
+    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+    if (window.state && typeof window.state === "object") pools.push(window.state);
     for (var i = 0; i < localStorage.length; i++) {
       try {
         var raw = localStorage.getItem(localStorage.key(i));
-        if (raw && raw[0] === "{") sources.push(JSON.parse(raw));
+        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
       } catch (e) {}
     }
-
-    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
-
-    for (var s = 0; s < sources.length; s++) {
-      var st = sources[s];
+    for (var p = 0; p < pools.length; p++) {
+      var st = pools[p];
       if (!st || typeof st !== "object") continue;
       if (st.activeShifts && typeof st.activeShifts === "object") {
         if (uid && st.activeShifts[uid] && (st.activeShifts[uid].clockInAt || st.activeShifts[uid].startTime)) {
@@ -6237,8 +6236,8 @@ setTimeout(function(){
         }
       }
       if (Array.isArray(st.shifts)) {
-        for (var idx = st.shifts.length - 1; idx >= 0; idx--) {
-          var item = st.shifts[idx];
+        for (var s = st.shifts.length - 1; s >= 0; s--) {
+          var item = st.shifts[s];
           if (item && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
             if (!uid || !item.userId || item.userId === uid) return item;
           }
@@ -6248,106 +6247,279 @@ setTimeout(function(){
     return null;
   }
 
-  function syncNativeShiftTimerNow(force) {
-    var sh = findCurrentActiveShift();
-    var wn = window.WaynmarNative;
+  function syncWaynmarNotifBridge(force) {
+    var bridge = window.WaynmarNotifBridge;
+    if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
+
+    var sh = getActiveShiftForCurrentUser();
     if (sh && (sh.clockInAt || sh.startTime)) {
       var ts = Number(sh.clockInAt || sh.startTime);
-      if (force || ts !== lastNotifiedClockIn) {
-        lastNotifiedClockIn = ts;
+      var jobTitle = sh.jobTitle || sh.jobName || "";
+      var machLabel = sh.machineName || sh.fleetNo || "";
+      var onLunch = Boolean(sh.onLunch || sh.lunchStartAt || sh.breakStartAt);
+      var details = onLunch ? "On Lunch" : "Clocked On";
+      if (jobTitle && machLabel) details += " • " + jobTitle + " (" + machLabel + ")";
+      else if (jobTitle) details += " • " + jobTitle;
+      else if (machLabel) details += " • " + machLabel;
+      details += " since " + new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      var key = "1|" + ts + "|" + details;
+      if (force || key !== lastBridgeKey) {
+        lastBridgeKey = key;
+        try { bridge.setShiftClockedOn(true, details); } catch (e) {}
       }
-      try {
-        if (wn && typeof wn.startShiftTimer === "function") {
-          wn.startShiftTimer(ts);
-        }
-      } catch (e) {}
-      try {
-        var cap = window.Capacitor;
-        var ln = cap && cap.Plugins && cap.Plugins.LocalNotifications;
-        if (ln && typeof ln.schedule === "function") {
-          var doNotif = function() {
-            ln.schedule({
-              notifications: [{
-                title: "Waynmar Ops — Clocked On",
-                body: "Shift active since " + new Date(ts).toLocaleTimeString(),
-                id: 7701,
-                channelId: "waynmar_clock_alerts",
-                ongoing: true,
-                autoCancel: false
-              }]
-            }).catch(function() {});
-          };
-          if (typeof ln.requestPermissions === "function") {
-            ln.requestPermissions().then(doNotif).catch(doNotif);
-          } else {
-            doNotif();
-          }
-        }
-      } catch (e) {}
     } else {
-      lastNotifiedClockIn = 0;
-      try {
-        if (wn && typeof wn.stopShiftTimer === "function") {
-          wn.stopShiftTimer();
-        }
-      } catch (e) {}
+      var offKey = "0|off";
+      if (force || offKey !== lastBridgeKey) {
+        lastBridgeKey = offKey;
+        try { bridge.setShiftClockedOn(false, ""); } catch (e) {}
+      }
     }
   }
 
-  function cleanHubObjectStrings() {
-    var hub = document.getElementById("wchub-overlay");
-    if (!hub) return;
-    hub.querySelectorAll("*").forEach(function(el) {
-      if (el.children.length === 0 && /\[object Object\]/i.test(el.textContent || "")) {
-        el.textContent = (el.textContent || "").replace(/\[object Object\]/g, "");
-      }
+  function escHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, function(m) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
     });
   }
 
-  function normalizeClientRowActions() {
+  function findClientRecord(clientName) {
+    var low = (clientName || "").trim().toLowerCase();
+    var found = null;
+    var jobs = [];
+    var pools = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
+    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+    for (var i = 0; i < localStorage.length; i++) {
+      try {
+        var raw = localStorage.getItem(localStorage.key(i));
+        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
+      } catch (e) {}
+    }
+    for (var p = 0; p < pools.length; p++) {
+      var st = pools[p];
+      if (!st || typeof st !== "object") continue;
+      if (Array.isArray(st.clients)) {
+        for (var c = 0; c < st.clients.length; c++) {
+          var item = st.clients[c];
+          if (!item || typeof item !== "object") continue;
+          var nm = String(item.name || "").trim().toLowerCase();
+          if (low && (nm === low || (low.length > 3 && nm.indexOf(low) !== -1))) {
+            found = item;
+            break;
+          }
+        }
+      }
+      if (Array.isArray(st.jobs)) {
+        st.jobs.forEach(function(j) {
+          if (!j || typeof j !== "object") return;
+          var blob = JSON.stringify(j).toLowerCase();
+          var cidMatch = found && found.id && String(j.clientId || "") === String(found.id);
+          if (cidMatch || (low && blob.indexOf(low) !== -1)) {
+            var jt = j.title || j.name || "Job";
+            if (!jobs.some(function(x) { return (x.title || x.name) === jt; })) jobs.push(j);
+          }
+        });
+      }
+      if (found) break;
+    }
+    return { client: found, jobs: jobs };
+  }
+
+  function saveClientEdit(origName, vals) {
+    var low = (origName || "").trim().toLowerCase();
+    var pools = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
+    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+
+    pools.forEach(function(st) {
+      if (!st || !Array.isArray(st.clients)) return;
+      st.clients.forEach(function(c) {
+        if (!c || typeof c !== "object") return;
+        var nm = String(c.name || "").trim().toLowerCase();
+        if (low && (nm === low || (low.length > 3 && nm.indexOf(low) !== -1))) {
+          c.name = vals.name;
+          c.phone = vals.phone;
+          c.email = vals.email;
+          c.notes = vals.notes;
+          c.primaryContact = vals.primary;
+          c.secondaryContact = vals.secondary;
+        }
+      });
+    });
+
+    if (typeof saveAppState === "function") {
+      try { saveAppState(); } catch (e) {}
+    }
+    if (typeof renderCurrentTab === "function") {
+      try { renderCurrentTab(); } catch (e) {}
+    }
+  }
+
+  function ensureHubOverlay() {
+    var ov = document.getElementById("wchub-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wchub-overlay";
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.85);z-index:2147483640;display:none;align-items:center;justify-content:center;padding:12px;";
+      ov.innerHTML =
+        "<div class='wchub-dialog'>" +
+        "  <div class='wchub-hdr'><span id='wchub-title'>CLIENT HUB</span><button type='button' class='wchub-x' id='wchub-close'>X</button></div>" +
+        "  <div class='wchub-body' id='wchub-body'></div>" +
+        "</div>";
+      document.body.appendChild(ov);
+    }
+    var closeBtn = ov.querySelector(".wchub-x, #wchub-close");
+    if (closeBtn && !closeBtn.dataset.v8Bound) {
+      closeBtn.dataset.v8Bound = "1";
+      closeBtn.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        ov.style.display = "none";
+      });
+    }
+    if (!ov.dataset.v8BgBound) {
+      ov.dataset.v8BgBound = "1";
+      ov.addEventListener("click", function(e) {
+        if (e.target === ov) ov.style.display = "none";
+      });
+    }
+    return ov;
+  }
+
+  function openClientHub(clientName) {
+    var ov = ensureHubOverlay();
+    var info = findClientRecord(clientName);
+    var c = info.client || {};
+    var cName = fmtContact(c.name) || clientName || "Client";
+    var primaryStr = fmtContact(c.primaryContact) || fmtContact(c.contactName) || fmtContact(c.phone) || "Not set";
+    var secondaryStr = fmtContact(c.secondaryContact) || fmtContact(c.altContact) || "Not set";
+    var phoneStr = fmtContact(c.phone) || fmtContact(c.mobile) || "";
+    var emailStr = fmtContact(c.email) || "";
+    var notesStr = fmtContact(c.notes) || fmtContact(c.address) || "";
+
+    var hdr = ov.querySelector(".wchub-hdr span, .wchub-hdr div, #wchub-title");
+    if (hdr) hdr.textContent = cName + " — CLIENT HUB";
+
+    var body = ov.querySelector(".wchub-body, #wchub-body");
+    if (body) {
+      body.innerHTML =
+        "<div class='wchub-org' style='margin-bottom:10px;'>" +
+        "  <div style='font-weight:900;font-size:14px;color:#0D1014;margin-bottom:6px;'>" + escHtml(cName) + "</div>" +
+        "  <div class='wchub-ccard' style='margin-bottom:6px;'>" +
+        "    <div class='wchub-ctier' style='color:#FFCD11;'>PRIMARY CONTACT</div>" +
+        "    <div style='font-size:12px;font-weight:700;margin-top:2px;'>" + escHtml(primaryStr) + "</div>" +
+        "  </div>" +
+        "  <div class='wchub-ccard' style='margin-bottom:8px;border-left-color:#0099B8;'>" +
+        "    <div class='wchub-ctier' style='color:#7DD3FC;'>SECONDARY CONTACT</div>" +
+        "    <div style='font-size:12px;font-weight:700;margin-top:2px;'>" + escHtml(secondaryStr) + "</div>" +
+        "  </div>" +
+        (notesStr ? "<div style='font-size:11px;color:#334155;margin-bottom:8px;'>" + escHtml(notesStr) + "</div>" : "") +
+        "  <div style='display:flex;gap:8px;flex-wrap:wrap;'>" +
+        (phoneStr ? "<a class='wchub-call-link' href='tel:" + escHtml(phoneStr.replace(/[^+\d]/g, "")) + "'>CALL</a>" : "") +
+        (emailStr ? "<a class='wchub-mail-link' href='mailto:" + escHtml(emailStr) + "'>EMAIL</a>" : "") +
+        "    <button type='button' class='wchub-mini-btn' id='v8-edit-btn'>EDIT CLIENT</button>" +
+        "  </div>" +
+        "  <div id='v8-edit-box' style='display:none;margin-top:10px;padding-top:10px;border-top:1px solid #CBD5E1;'>" +
+        "    <div style='display:flex;flex-direction:column;gap:6px;'>" +
+        "      <input type='text' id='v8-ed-name' value='" + escHtml(cName) + "' placeholder='Client Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <input type='text' id='v8-ed-primary' value='" + escHtml(primaryStr === "Not set" ? "" : primaryStr) + "' placeholder='Primary Contact' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <input type='text' id='v8-ed-secondary' value='" + escHtml(secondaryStr === "Not set" ? "" : secondaryStr) + "' placeholder='Secondary Contact' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <input type='text' id='v8-ed-phone' value='" + escHtml(phoneStr) + "' placeholder='Phone' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <input type='text' id='v8-ed-email' value='" + escHtml(emailStr) + "' placeholder='Email' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <input type='text' id='v8-ed-notes' value='" + escHtml(notesStr) + "' placeholder='Notes / Address' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+        "      <button type='button' id='v8-save-btn' style='padding:8px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;font-weight:900;font-size:11px;cursor:pointer;'>SAVE CLIENT</button>" +
+        "    </div>" +
+        "  </div>" +
+        "</div>" +
+        "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + info.jobs.length + ")</div>" +
+        (info.jobs.length
+          ? info.jobs.map(function(j) {
+              return "<div class='wchub-ccard' style='margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
+                "<span style='font-weight:800;font-size:12px;'>" + escHtml(j.title || j.name || "Job") + "</span>" +
+                "<span class='wchub-ctier' style='color:#FFCD11;'>" + escHtml(String(j.status || "active").toUpperCase()) + "</span></div>";
+            }).join("")
+          : "<div style='padding:8px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:11px;color:#475569;'>No linked jobs.</div>");
+
+      var eb = body.querySelector("#v8-edit-btn");
+      var ebox = body.querySelector("#v8-edit-box");
+      if (eb && ebox) {
+        eb.addEventListener("click", function() {
+          ebox.style.display = ebox.style.display === "none" ? "block" : "none";
+        });
+      }
+      var sb = body.querySelector("#v8-save-btn");
+      if (sb) {
+        sb.addEventListener("click", function() {
+          var next = {
+            name: (document.getElementById("v8-ed-name").value || cName).trim(),
+            primary: (document.getElementById("v8-ed-primary").value || "").trim(),
+            secondary: (document.getElementById("v8-ed-secondary").value || "").trim(),
+            phone: (document.getElementById("v8-ed-phone").value || "").trim(),
+            email: (document.getElementById("v8-ed-email").value || "").trim(),
+            notes: (document.getElementById("v8-ed-notes").value || "").trim()
+          };
+          saveClientEdit(cName, next);
+          openClientHub(next.name);
+        });
+      }
+    }
+
+    ov.style.display = "flex";
+  }
+
+  function prepClientButtons() {
     document.querySelectorAll("button, a").forEach(function(btn) {
       if (!btn || (btn.closest && (btn.closest("#wchub-overlay") || btn.closest("[id*='visionlink' i]")))) return;
-      var act = (btn.getAttribute("data-action") || "").toLowerCase();
+      var act = btn.getAttribute("data-action") || "";
       var lbl = (btn.innerText || btn.textContent || "").trim().toUpperCase();
-      // Never hide or alter + CLIENT / open-add-client
-      if (act === "open-add-client" || act.indexOf("add-client") !== -1 || lbl === "+ CLIENT") {
+      if (act === "open-add-client" || lbl === "+ CLIENT") {
         btn.style.display = "";
         return;
       }
-      var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
-      if (!row) return;
-      var rTxt = (row.innerText || row.textContent || "").trim();
-      if (!rTxt || rTxt.length > 260) return;
-      if (/DELETE JOB|JOB HUB|TO WAITING|COMPLETED|ON SITE|VISIONLINK/i.test(rTxt)) return;
-      var isClientRow = /\bclient\b/i.test(rTxt) || /primary:/i.test(rTxt) || /\+?\d[\d\s()-]{6,}/.test(rTxt);
-      if (!isClientRow) return;
-
-      if (lbl === "EDIT" || lbl === "DEL" || lbl === "DELETE") {
-        btn.style.display = "none";
-      } else if (lbl === "+ JOB" || lbl === "+JOB" || lbl === "HUB") {
+      if (act === "open-add-job-for-client") {
+        // Detach data-action so clicking HUB never triggers Add Active Job
+        btn.setAttribute("data-client-hub-id", btn.getAttribute("data-id") || "");
+        btn.removeAttribute("data-action");
+        btn.setAttribute("data-v8-hub", "1");
         btn.textContent = "HUB";
         btn.style.display = "";
       }
     });
   }
 
-  function tick() {
-    syncNativeShiftTimerNow(false);
-    cleanHubObjectStrings();
-    normalizeClientRowActions();
+  document.addEventListener("click", function(ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest("[data-v8-hub='1']") : null;
+    if (!btn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+
+    var row = btn.closest ? btn.closest(".ind-subcard, .card, .row, .item, li, tr, div") : null;
+    var clientName = "";
+    if (row) {
+      var firstLineEl = row.querySelector("div > div:first-child") || row;
+      var txt = (firstLineEl.innerText || firstLineEl.textContent || "").split("\n")[0].trim();
+      if (txt && txt.toUpperCase() !== "HUB") clientName = txt;
+    }
+    openClientHub(clientName);
+  }, true);
+
+  function loop() {
+    syncWaynmarNotifBridge(false);
+    prepClientButtons();
   }
 
-  setInterval(tick, 1000);
+  setInterval(loop, 1000);
   document.addEventListener("click", function() {
     setTimeout(function() {
-      syncNativeShiftTimerNow(true);
-      cleanHubObjectStrings();
-      normalizeClientRowActions();
+      syncWaynmarNotifBridge(true);
+      prepClientButtons();
     }, 80);
   }, true);
 
-  if (document.readyState !== "loading") tick();
-  else document.addEventListener("DOMContentLoaded", tick);
+  if (document.readyState !== "loading") loop();
+  else document.addEventListener("DOMContentLoaded", loop);
 })();
 </script>
 </body>
