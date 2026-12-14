@@ -7806,73 +7806,49 @@ setTimeout(function(){
 })();
 </script>
 
-<script id="waynmar-login-download-apk">
+
+<script id="waynmar-sync-qr-to-apk">
 (function() {
-  if (window.__waynmarLoginDownloadApk) return;
-  window.__waynmarLoginDownloadApk = true;
+  if (window.__waynmarSyncQrToApk) return;
+  window.__waynmarSyncQrToApk = true;
 
-  var APK_URL = './waynmar-ops.apk';
+  var APK_HREF = "./waynmar-ops.apk";
 
-  function isLoginVisible() {
-    var txt = (document.body && (document.body.innerText || document.body.textContent)) || "";
-    var hasPinPrompt = /ENTER\s*(YOUR\s*)?PIN|SIGN\s*IN|LOGIN/i.test(txt);
-    var hasPinInputs = document.querySelectorAll('input[type="password"], input[inputmode="numeric"]').length > 0;
-    var hasMainTabs = Array.from(document.querySelectorAll("button, a, div")).some(function(el) {
-      var t = (el.innerText || el.textContent || "").trim().toUpperCase();
-      return t === "OPS/DEV" || t === "FLEET" || t === "CLOCK";
-    });
-    return (hasPinPrompt || hasPinInputs) && !hasMainTabs;
-  }
+  function replaceSyncQrButtons() {
+    var els = Array.from(document.querySelectorAll("button, a"));
+    els.forEach(function(el) {
+      if (!el || !el.isConnected) return;
+      if (el.getAttribute("data-wcy-apk-link") === "1") return;
+      var txt = (el.innerText || el.textContent || "").trim().toUpperCase();
+      if (txt === "SYNC QR" || txt === "SCAN QR") {
+        var link = document.createElement("a");
+        link.href = APK_HREF;
+        link.setAttribute("download", "waynmar-ops.apk");
+        link.setAttribute("data-wcy-apk-link", "1");
+        link.className = el.className || "";
+        link.style.cssText =
+          "display:inline-flex;align-items:center;justify-content:center;" +
+          "text-decoration:none;cursor:pointer;box-sizing:border-box;" +
+          "background:#0099B8;color:#FFFFFF;font-weight:900;font-size:12px;" +
+          "letter-spacing:0.5px;padding:10px 14px;border-radius:2px;";
+        if (el.style.flex) link.style.flex = el.style.flex;
+        if (el.style.width) link.style.width = el.style.width;
+        link.textContent = "DOWNLOAD APK";
 
-  function findLoginAnchor() {
-    var candidates = Array.from(document.querySelectorAll("button, input[type='submit']"));
-    for (var i = 0; i < candidates.length; i++) {
-      var el = candidates[i];
-      var t = (el.innerText || el.value || el.textContent || "").trim().toUpperCase();
-      if (/^(LOGIN|LOG IN|SIGN IN|UNLOCK|ENTER|SUBMIT)$/.test(t) && el.offsetParent !== null) {
-        return el;
+        link.addEventListener("click", function(ev) {
+          ev.stopPropagation();
+        });
+
+        if (el.parentElement) {
+          el.parentElement.replaceChild(link, el);
+        }
       }
-    }
-    var pin = document.querySelector('input[type="password"], input[inputmode="numeric"]');
-    if (pin && pin.offsetParent !== null) return pin;
-    return null;
+    });
   }
 
-  function syncLoginApkButton() {
-    var existing = document.getElementById("wcy-login-download-apk-btn");
-    if (!isLoginVisible()) {
-      if (existing) existing.style.display = "none";
-      return;
-    }
-
-    var anchor = findLoginAnchor();
-    if (!anchor || !anchor.parentElement) {
-      if (existing) existing.style.display = "none";
-      return;
-    }
-
-    if (!existing) {
-      existing = document.createElement("a");
-      existing.id = "wcy-login-download-apk-btn";
-      existing.href = APK_URL;
-      existing.setAttribute("download", "waynmar-ops.apk");
-      existing.textContent = "DOWNLOAD APK";
-      existing.style.cssText =
-        "display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;" +
-        "margin-top:10px;padding:10px 14px;background:#0D1014;color:#FFCD11;" +
-        "border:1px solid #FFCD11;border-radius:2px;font-weight:900;font-size:12px;" +
-        "letter-spacing:0.6px;cursor:pointer;";
-    }
-
-    existing.style.display = "block";
-    if (existing.previousElementSibling !== anchor) {
-      anchor.parentElement.insertBefore(existing, anchor.nextSibling);
-    }
-  }
-
-  setInterval(syncLoginApkButton, 400);
-  if (document.readyState !== "loading") syncLoginApkButton();
-  else document.addEventListener("DOMContentLoaded", syncLoginApkButton);
+  setInterval(replaceSyncQrButtons, 350);
+  if (document.readyState !== "loading") replaceSyncQrButtons();
+  else document.addEventListener("DOMContentLoaded", replaceSyncQrButtons);
 })();
 </script>
 </body>
