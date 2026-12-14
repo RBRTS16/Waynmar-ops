@@ -7276,7 +7276,7 @@ setTimeout(function(){
     renderPanel();
   }
 
-  function {
+  function hideNonCaptureSources() {
     if (!document.body) return;
     var forms = document.querySelectorAll("form[data-form=\"vl-import-payload\"]");
     for (var f = 0; f < forms.length; f++) if (forms[f] && forms[f].isConnected) forms[f].style.display = "none";
