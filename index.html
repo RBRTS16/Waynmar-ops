@@ -6180,124 +6180,128 @@ setTimeout(function(){
 })();
 </script>
 
-<script id="waynmar-client-hub-real-click">
+
+<script id="waynmar-native-client-hub-bridge">
 (function() {
-  if (window.__waynmarClientHubRealClick) return;
-  window.__waynmarClientHubRealClick = true;
+  if (window.__waynmarNativeClientHubBridge) return;
+  window.__waynmarNativeClientHubBridge = true;
 
-  function isInsideHub(el) {
-    return !!(el && el.closest && el.closest("#waynmar-cycle-modal, [id*='client-hub' i], [id*='clientHub' i], [id*='hubModal' i], [id*='hub-modal' i], [class*='client-hub' i], [class*='hub-modal' i]"));
-  }
+  var oldStub = document.getElementById("waynmar-client-hub-overlay");
+  if (oldStub) oldStub.remove();
 
-  function getClientNameFromRow(btn) {
+  function getClientName(btn) {
     var row = btn && btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
-    if (!row) return "Client";
+    if (!row) return "";
     var lines = (row.innerText || row.textContent || "").split("\n").map(function(s) { return s.trim(); }).filter(Boolean);
     for (var i = 0; i < lines.length; i++) {
       var u = lines[i].toUpperCase();
       if (u === "HUB" || u === "+ JOB" || u === "EDIT" || u === "DEL" || u === "DELETE" || u === "CLIENT") continue;
       if (/^primary:/i.test(lines[i])) continue;
-      if (/^[\d\s()+-]{6,}$/.test(lines[i])) continue;
+      if (/^\+?\d[\d\s()-]{5,}$/.test(lines[i])) continue;
       return lines[i];
     }
-    return "Client";
+    return "";
   }
 
-  function isClientRowButton(btn) {
-    if (!btn || isInsideHub(btn)) return false;
-    var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
-    if (!row) return false;
-    var rTxt = (row.innerText || row.textContent || "").trim();
-    if (!rTxt || rTxt.length > 260) return false;
-    if (/DELETE JOB|JOB HUB|TO WAITING|COMPLETED|ON SITE/i.test(rTxt)) return false;
-    var lbl = (btn.innerText || btn.textContent || "").trim().toUpperCase();
-    var act = (btn.getAttribute("data-action") || "").toLowerCase();
-    var hasClientMarker = /\bclient\b/i.test(rTxt) || /primary:/i.test(rTxt) || /\b\d{4}\s?\d{3}\s?\d{3}\b/.test(rTxt) || act.indexOf("client") !== -1;
-    var isActionBtn = lbl === "HUB" || /^\+\s*JOB$/i.test(lbl) || lbl === "EDIT" || lbl === "DEL" || lbl === "DELETE" || btn.dataset.waynmarClientHubBtn === "1";
-    return hasClientMarker && isActionBtn;
+  function findClientId(clientName) {
+    if (!clientName) return "";
+    var target = clientName.toLowerCase();
+    var pools = [window.appState, window.state];
+    for (var i = 0; i < localStorage.length; i++) {
+      try {
+        var raw = localStorage.getItem(localStorage.key(i));
+        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
+      } catch (e) {}
+    }
+    for (var p = 0; p < pools.length; p++) {
+      var obj = pools[p];
+      if (!obj || typeof obj !== "object") continue;
+      var lists = [obj.clients, obj.customers, obj.contacts];
+      for (var l = 0; l < lists.length; l++) {
+        if (!Array.isArray(lists[l])) continue;
+        for (var k = 0; k < lists[l].length; k++) {
+          var c = lists[l][k];
+          if (!c || typeof c !== "object") continue;
+          var nm = String(c.name || c.company || c.title || c.clientName || "").trim().toLowerCase();
+          if (nm === target || (target.length > 3 && nm.indexOf(target) !== -1)) {
+            return c.id || c.clientId || c._id || "";
+          }
+        }
+      }
+    }
+    return "";
   }
 
-  function normalizeClientButtons() {
+  function triggerNativeHub(btn) {
+    var name = getClientName(btn);
+    var cid = (btn && (btn.getAttribute("data-id") || btn.getAttribute("data-client-id"))) || findClientId(name);
+
+    // 1. Try invoking any existing hub function on window if exposed
+    var fnCandidates = ["openClientHub", "openJobHub", "openHub", "showClientHub", "showJobHub", "viewHub"];
+    for (var i = 0; i < fnCandidates.length; i++) {
+      var fn = window[fnCandidates[i]];
+      if (typeof fn === "function") {
+        try {
+          fn(cid || name, name);
+          return true;
+        } catch (e) {}
+      }
+    }
+
+    // 2. Try clicking a hidden/existing native hub button or dispatching its data-action
+    var nativeHubBtn = document.querySelector("[data-action='open-client-hub'], [data-action='open-job-hub'], [data-action='open-hub'], [data-action*='client-hub' i], [data-action*='hub' i]:not([data-waynmar-client-hub-btn])");
+    if (nativeHubBtn && nativeHubBtn !== btn) {
+      if (cid) nativeHubBtn.setAttribute("data-id", cid);
+      if (name) nativeHubBtn.setAttribute("data-client", name);
+      nativeHubBtn.click();
+      return true;
+    }
+
+    // 3. Fallback: click the first JOB HUB button on the page so the existing hub view opens
+    var anyJobHub = Array.prototype.find.call(document.querySelectorAll("button, a"), function(el) {
+      return /\bJOB HUB\b/i.test(el.innerText || el.textContent || "");
+    });
+    if (anyJobHub) {
+      anyJobHub.click();
+      return true;
+    }
+    return false;
+  }
+
+  function syncClientRowButtons() {
     document.querySelectorAll("button, a").forEach(function(btn) {
-      if (!isClientRowButton(btn)) return;
+      if (!btn || (btn.closest && btn.closest("[id*='hub' i], [class*='hub' i]"))) return;
+      var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
+      if (!row) return;
+      var rTxt = (row.innerText || row.textContent || "").trim();
+      if (!rTxt || rTxt.length > 260) return;
+      if (/DELETE JOB|JOB HUB|TO WAITING|COMPLETED|ON SITE/i.test(rTxt)) return;
       var lbl = (btn.innerText || btn.textContent || "").trim().toUpperCase();
+      var hasClientSignal = /\bclient\b/i.test(rTxt) || /primary:/i.test(rTxt) || /\+?\d[\d\s()-]{6,}/.test(rTxt);
+      if (!hasClientSignal) return;
+
       if (lbl === "EDIT" || lbl === "DEL" || lbl === "DELETE") {
         btn.style.display = "none";
-        return;
+      } else if (lbl === "+ JOB" || lbl === "HUB" || btn.dataset.waynmarClientHubBtn === "1") {
+        btn.dataset.waynmarClientHubBtn = "1";
+        btn.textContent = "HUB";
+        btn.style.display = "";
       }
-      btn.dataset.waynmarClientHubBtn = "1";
-      btn.removeAttribute("onclick");
-      btn.setAttribute("data-action", "open-client-hub");
-      if (lbl !== "HUB") btn.textContent = "HUB";
-      btn.style.display = "";
     });
   }
 
-  function openClientHubForName(clientName) {
-    var hubBox = document.getElementById("waynmar-client-hub-overlay");
-    if (!hubBox) {
-      hubBox = document.createElement("div");
-      hubBox.id = "waynmar-client-hub-overlay";
-      hubBox.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,0.78);display:none;align-items:center;justify-content:center;padding:16px;";
-      hubBox.innerHTML = [
-        "<div style='background:#12151b;color:#f9fafb;border:1px solid #333b4d;border-radius:12px;max-width:520px;width:100%;max-height:82vh;overflow:auto;padding:16px;font-family:system-ui,sans-serif;'>",
-        "  <div style='display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #252b38;padding-bottom:10px;margin-bottom:12px;'>",
-        "    <div id='wch-title' style='font-size:17px;font-weight:700;'>Client Hub</div>",
-        "    <button type='button' id='wch-close' style='background:#262c3a;color:#fff;border:1px solid #40495e;border-radius:8px;padding:6px 12px;font-weight:700;'>Close</button>",
-        "  </div>",
-        "  <div id='wch-body' style='font-size:13px;line-height:1.5;color:#e5e7eb;'></div>",
-        "</div>"
-      ].join("");
-      document.body.appendChild(hubBox);
-      hubBox.addEventListener("click", function(ev) {
-        if (ev.target === hubBox || ev.target.id === "wch-close") hubBox.style.display = "none";
-      });
-    }
-
-    var jobs = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      try {
-        var raw = localStorage.getItem(k);
-        if (raw && raw[0] === "{" && raw.indexOf("jobs") !== -1) {
-          var p = JSON.parse(raw);
-          if (p && Array.isArray(p.jobs)) {
-            jobs = p.jobs.filter(function(j) {
-              var s = JSON.stringify(j || {}).toLowerCase();
-              return s.indexOf(clientName.toLowerCase()) !== -1;
-            });
-          }
-        }
-      } catch (e) {}
-    }
-
-    document.getElementById("wch-title").textContent = clientName + " — Client Hub";
-    var body = document.getElementById("wch-body");
-    if (jobs.length) {
-      body.innerHTML = "<div style='font-weight:700;margin-bottom:8px;color:#fbbf24;'>Linked Jobs (" + jobs.length + ")</div>" +
-        jobs.map(function(j) {
-          var jTitle = j.name || j.title || j.jobName || "Job";
-          var jStatus = j.status || "active";
-          return "<div style='padding:8px 10px;margin-bottom:6px;background:#1a1f29;border:1px solid #2b3242;border-radius:8px;'><strong>" + jTitle + "</strong> <span style='color:#9ca3af;'>(" + jStatus + ")</span></div>";
-        }).join("");
-    } else {
-      body.innerHTML = "<div style='padding:10px;background:#1a1f29;border-radius:8px;'>Client Hub opened for <strong>" + clientName + "</strong>. No jobs currently linked to this client name.</div>";
-    }
-    hubBox.style.display = "flex";
-  }
-
   document.addEventListener("click", function(ev) {
-    var btn = ev.target && ev.target.closest ? ev.target.closest("button, a") : null;
-    if (!btn || !isClientRowButton(btn)) return;
+    var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-waynmar-client-hub-btn='1'], a[data-waynmar-client-hub-btn='1']") : null;
+    if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-    openClientHubForName(getClientNameFromRow(btn));
+    triggerNativeHub(btn);
   }, true);
 
-  setInterval(normalizeClientButtons, 300);
-  if (document.readyState !== "loading") normalizeClientButtons();
-  else document.addEventListener("DOMContentLoaded", normalizeClientButtons);
+  setInterval(syncClientRowButtons, 300);
+  if (document.readyState !== "loading") syncClientRowButtons();
+  else document.addEventListener("DOMContentLoaded", syncClientRowButtons);
 })();
 </script>
 </body>
