@@ -6107,84 +6107,7 @@ setTimeout(function(){
     });
   }
 
-  function ensureJobStatusButtons() {
-    var cards = document.querySelectorAll("div, li, .card");
-    cards.forEach(function(card) {
-      if (!card || (card.closest && (card.closest("#waynmar-cycle-modal") || card.closest("[id*='hub' i]")))) return;
-      var txt = (card.innerText || card.textContent || "").trim();
-      if (!txt || txt.length > 420) return;
-      if (!/DELETE JOB/i.test(txt) && !/JOB HUB/i.test(txt)) return;
-      if (card.querySelector(".waynmar-status-actions")) return;
-
-      var delBtn = Array.prototype.find.call(card.querySelectorAll("button"), function(b) {
-        return /DELETE JOB/i.test(b.innerText || b.textContent || "");
-      });
-      if (!delBtn || !delBtn.parentElement) return;
-
-      var bar = document.createElement("div");
-      bar.className = "waynmar-status-actions";
-      bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;";
-
-      var btnWait = document.createElement("button");
-      btnWait.type = "button";
-      btnWait.textContent = "TO WAITING";
-      btnWait.style.cssText = "padding:6px 10px;background:#0099B8;color:#fff;border:none;border-radius:6px;font-weight:700;font-size:11px;cursor:pointer;";
-
-      var btnComp = document.createElement("button");
-      btnComp.type = "button";
-      btnComp.textContent = "TO COMPLETED";
-      btnComp.style.cssText = "padding:6px 10px;background:#1e293b;color:#fff;border:none;border-radius:6px;font-weight:700;font-size:11px;cursor:pointer;";
-
-      function setJobStatus(targetStatus) {
-        var titleLine = (txt.split("\n")[0] || "").trim();
-        [window.appState, window.state].forEach(function(st) {
-          if (!st || !Array.isArray(st.jobs)) return;
-          st.jobs.forEach(function(j) {
-            if (!j) return;
-            var jName = String(j.name || j.title || j.jobName || "").trim();
-            if (titleLine && jName && (titleLine.indexOf(jName) !== -1 || jName.indexOf(titleLine) !== -1)) {
-              j.status = targetStatus;
-            }
-          });
-        });
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i);
-          try {
-            var raw = localStorage.getItem(k);
-            if (raw && raw[0] === "{" && raw.indexOf("jobs") !== -1) {
-              var parsed = JSON.parse(raw);
-              if (parsed && Array.isArray(parsed.jobs)) {
-                var changed = false;
-                parsed.jobs.forEach(function(j) {
-                  var jName = String(j.name || j.title || j.jobName || "").trim();
-                  if (titleLine && jName && (titleLine.indexOf(jName) !== -1 || jName.indexOf(titleLine) !== -1)) {
-                    j.status = targetStatus;
-                    changed = true;
-                  }
-                });
-                if (changed) localStorage.setItem(k, JSON.stringify(parsed));
-              }
-            }
-          } catch (e) {}
-        }
-        var activeTab = document.querySelector(".tab-btn.active, [data-tab].active, .nav-btn.active");
-        if (activeTab) activeTab.click();
-      }
-
-      btnWait.addEventListener("click", function(ev) {
-        ev.stopPropagation();
-        setJobStatus("waiting");
-      });
-      btnComp.addEventListener("click", function(ev) {
-        ev.stopPropagation();
-        setJobStatus("completed");
-      });
-
-      bar.appendChild(btnWait);
-      bar.appendChild(btnComp);
-      delBtn.parentElement.appendChild(bar);
-    });
-  }
+  function ensureJobStatusButtons() { document.querySelectorAll('.waynmar-status-actions').forEach(function(el){ el.remove(); }); }
 
   function cleanClientListButtons() {
     document.querySelectorAll("button, a").forEach(function(btn) {
@@ -6237,7 +6160,7 @@ setTimeout(function(){
 
   function tick() {
     injectNonClockCheckbox();
-    ensureJobStatusButtons();
+    document.querySelectorAll('.waynmar-status-actions').forEach(function(el){ el.remove(); });
     cleanClientListButtons();
     filterClockScreen();
   }
