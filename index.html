@@ -7356,42 +7356,65 @@ setTimeout(function(){
   else scheduleMount();
 })();
 </script>
-<script id="waynmar-vl-live-capture-btn">
-(function() {
-  if (window.__waynmarVlLiveCaptureBtn) return;
-  window.__waynmarVlLiveCaptureBtn = true;
 
-  function addCaptureBtn() {
-    document.querySelectorAll("button").forEach(function(b) {
-      if (!b || b.dataset.vlCapAdded) return;
-      var t = (b.innerText || b.textContent || "").trim().toUpperCase();
-      if (t === "TEST LIVE FLEET PING" && b.parentElement && !b.parentElement.querySelector("[data-vl-live-capture='1']")) {
-        var cap = document.createElement("button");
-        cap.type = "button";
-        cap.className = b.className || "ind-btn";
-        cap.setAttribute("data-vl-live-capture", "1");
-        cap.style.cssText = "width:100%;padding:11px 14px;background:#0099B8;color:#FFFFFF;font-weight:900;font-size:12px;margin-top:8px;cursor:pointer;";
-        cap.textContent = "OPEN VISIONLINK LIVE WEB CAPTURE";
-        cap.addEventListener("click", function(ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (typeof window.openVisionLinkLiveCapture === "function") {
-            window.openVisionLinkLiveCapture();
-          } else if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture && typeof window.Capacitor.Plugins.VisionLinkCapture.openPortal === "function") {
-            window.Capacitor.Plugins.VisionLinkCapture.openPortal({ url: "https://vl.cat.com" });
-          } else if (typeof toast === "function") {
-            toast("VisionLinkCapture plugin not available in this context", "err");
-          }
-        });
-        b.dataset.vlCapAdded = "1";
-        b.parentElement.insertBefore(cap, b.nextSibling);
-      }
-    });
+<script id="waynmar-vl-portal-btn-v22">
+(function() {
+  if (window.__waynmarVlPortalBtnV22) return;
+  window.__waynmarVlPortalBtnV22 = true;
+
+  function triggerOpenPortal() {
+    if (typeof window.openVisionLinkLiveCapture === "function") {
+      window.openVisionLinkLiveCapture();
+      return;
+    }
+    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
+    if (pl && typeof pl.openPortal === "function") {
+      pl.openPortal({ url: "https://vl.cat.com" });
+      return;
+    }
+    if (typeof toast === "function") {
+      toast("VisionLinkCapture plugin not available", "err");
+    }
   }
 
-  setInterval(addCaptureBtn, 900);
-  if (document.readyState !== "loading") addCaptureBtn();
-  else document.addEventListener("DOMContentLoaded", addCaptureBtn);
+  function injectPortalButton() {
+    var box = document.getElementById("vl-staged-capture-box");
+    if (!box || !box.isConnected) return;
+    if (box.querySelector("[data-wcy-open-vl-portal='1']")) return;
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-wcy-open-vl-portal", "1");
+    btn.style.cssText =
+      "width:100%;padding:11px 14px;background:#0099B8;color:#FFFFFF;" +
+      "border:none;border-radius:2px;font-weight:900;font-size:12px;" +
+      "margin-bottom:8px;cursor:pointer;letter-spacing:0.4px;";
+    btn.textContent = "OPEN VISIONLINK LIVE PORTAL";
+    btn.addEventListener("click", function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      triggerOpenPortal();
+    });
+
+    var jsonPre = box.querySelector("#vl-staged-json");
+    var forceBtn = null;
+    box.querySelectorAll("button").forEach(function(b) {
+      if (!forceBtn && /FORCE PUSH/i.test(b.innerText || b.textContent || "")) forceBtn = b;
+    });
+
+    if (forceBtn && forceBtn.parentElement) {
+      forceBtn.parentElement.insertBefore(btn, forceBtn);
+    } else if (jsonPre && jsonPre.parentElement) {
+      jsonPre.parentElement.insertBefore(btn, jsonPre);
+    } else {
+      box.appendChild(btn);
+    }
+  }
+
+  setInterval(injectPortalButton, 600);
+  if (document.readyState !== "loading") injectPortalButton();
+  else document.addEventListener("DOMContentLoaded", injectPortalButton);
 })();
 </script>
 </body>
