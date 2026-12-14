@@ -6186,34 +6186,50 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-contacts-persistent-v6">
-(function() {
-  if (window.__waynmarContactsPersistentV6) return;
-  window.__waynmarContactsPersistentV6 = true;
 
-  function fmtVal(v) {
-    if (!v) return "";
-    if (typeof v === "string" || typeof v === "number") return String(v);
-    if (Array.isArray(v)) return v.map(fmtVal).filter(Boolean).join(", ");
+<script id="waynmar-hub-contacts-notif-v7">
+(function() {
+  if (window.__waynmarHubContactsNotifV7) return;
+  window.__waynmarHubContactsNotifV7 = true;
+
+  var lastNotifiedClockIn = 0;
+
+  function safeStr(v) {
+    if (v === null || v === undefined) return "";
+    if (typeof v === "string" || typeof v === "number") return String(v).trim();
+    if (Array.isArray(v)) return v.map(safeStr).filter(Boolean).join(", ");
     if (typeof v === "object") {
-      return [v.name || v.fullName || v.contactName || "", v.role || v.title || "", v.phone || v.mobile || "", v.email || ""]
-        .filter(Boolean).join(" • ");
+      return [
+        v.name || v.fullName || v.contactName || v.person || "",
+        v.role || v.title || "",
+        v.phone || v.mobile || v.tel || "",
+        v.email || ""
+      ].map(function(x) { return String(x || "").trim(); }).filter(Boolean).join(" • ");
     }
     return "";
   }
 
-  function findActiveShiftObj() {
-    var pools = [window.appState, window.state];
+  function findCurrentActiveShift() {
+    var sources = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") sources.push(state);
+    if (window.appState && typeof window.appState === "object") sources.push(window.appState);
+    if (window.state && typeof window.state === "object") sources.push(window.state);
     for (var i = 0; i < localStorage.length; i++) {
       try {
         var raw = localStorage.getItem(localStorage.key(i));
-        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
+        if (raw && raw[0] === "{") sources.push(JSON.parse(raw));
       } catch (e) {}
     }
-    for (var p = 0; p < pools.length; p++) {
-      var st = pools[p];
+
+    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
+
+    for (var s = 0; s < sources.length; s++) {
+      var st = sources[s];
       if (!st || typeof st !== "object") continue;
       if (st.activeShifts && typeof st.activeShifts === "object") {
+        if (uid && st.activeShifts[uid] && (st.activeShifts[uid].clockInAt || st.activeShifts[uid].startTime)) {
+          return st.activeShifts[uid];
+        }
         var keys = Object.keys(st.activeShifts);
         for (var k = 0; k < keys.length; k++) {
           var sh = st.activeShifts[keys[k]];
@@ -6221,32 +6237,39 @@ setTimeout(function(){
         }
       }
       if (Array.isArray(st.shifts)) {
-        for (var s = st.shifts.length - 1; s >= 0; s--) {
-          var item = st.shifts[s];
-          if (item && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) return item;
+        for (var idx = st.shifts.length - 1; idx >= 0; idx--) {
+          var item = st.shifts[idx];
+          if (item && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
+            if (!uid || !item.userId || item.userId === uid) return item;
+          }
         }
       }
     }
     return null;
   }
 
-  function syncPersistentShiftNotification() {
-    var sh = findActiveShiftObj();
-    try {
-      var wn = window.WaynmarNative;
-      if (sh && (sh.clockInAt || sh.startTime)) {
-        var ts = sh.clockInAt || sh.startTime;
+  function syncNativeShiftTimerNow(force) {
+    var sh = findCurrentActiveShift();
+    var wn = window.WaynmarNative;
+    if (sh && (sh.clockInAt || sh.startTime)) {
+      var ts = Number(sh.clockInAt || sh.startTime);
+      if (force || ts !== lastNotifiedClockIn) {
+        lastNotifiedClockIn = ts;
+      }
+      try {
         if (wn && typeof wn.startShiftTimer === "function") {
           wn.startShiftTimer(ts);
         }
+      } catch (e) {}
+      try {
         var cap = window.Capacitor;
         var ln = cap && cap.Plugins && cap.Plugins.LocalNotifications;
         if (ln && typeof ln.schedule === "function") {
-          var runSched = function() {
+          var doNotif = function() {
             ln.schedule({
               notifications: [{
                 title: "Waynmar Ops — Clocked On",
-                body: "Active shift running since " + new Date(ts).toLocaleTimeString(),
+                body: "Shift active since " + new Date(ts).toLocaleTimeString(),
                 id: 7701,
                 channelId: "waynmar_clock_alerts",
                 ongoing: true,
@@ -6255,41 +6278,42 @@ setTimeout(function(){
             }).catch(function() {});
           };
           if (typeof ln.requestPermissions === "function") {
-            ln.requestPermissions().then(runSched).catch(runSched);
+            ln.requestPermissions().then(doNotif).catch(doNotif);
           } else {
-            runSched();
+            doNotif();
           }
         }
-      } else {
+      } catch (e) {}
+    } else {
+      lastNotifiedClockIn = 0;
+      try {
         if (wn && typeof wn.stopShiftTimer === "function") {
           wn.stopShiftTimer();
         }
-        var cap2 = window.Capacitor;
-        var ln2 = cap2 && cap2.Plugins && cap2.Plugins.LocalNotifications;
-        if (ln2 && typeof ln2.cancel === "function") {
-          ln2.cancel({ notifications: [{ id: 7701 }] }).catch(function() {});
-        }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
   }
 
-  function sanitizeObjectStringsInHub() {
+  function cleanHubObjectStrings() {
     var hub = document.getElementById("wchub-overlay");
     if (!hub) return;
     hub.querySelectorAll("*").forEach(function(el) {
       if (el.children.length === 0 && /\[object Object\]/i.test(el.textContent || "")) {
-        el.textContent = (el.textContent || "").replace(/\[object Object\]/g, "Contact details");
+        el.textContent = (el.textContent || "").replace(/\[object Object\]/g, "");
       }
     });
   }
 
-  function ensureClientRowHubButtons() {
+  function normalizeClientRowActions() {
     document.querySelectorAll("button, a").forEach(function(btn) {
       if (!btn || (btn.closest && (btn.closest("#wchub-overlay") || btn.closest("[id*='visionlink' i]")))) return;
       var act = (btn.getAttribute("data-action") || "").toLowerCase();
       var lbl = (btn.innerText || btn.textContent || "").trim().toUpperCase();
-      if (act.indexOf("add-client") !== -1 || lbl === "+ CLIENT") return;
-
+      // Never hide or alter + CLIENT / open-add-client
+      if (act === "open-add-client" || act.indexOf("add-client") !== -1 || lbl === "+ CLIENT") {
+        btn.style.display = "";
+        return;
+      }
       var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
       if (!row) return;
       var rTxt = (row.innerText || row.textContent || "").trim();
@@ -6308,13 +6332,20 @@ setTimeout(function(){
   }
 
   function tick() {
-    syncPersistentShiftNotification();
-    sanitizeObjectStringsInHub();
-    ensureClientRowHubButtons();
+    syncNativeShiftTimerNow(false);
+    cleanHubObjectStrings();
+    normalizeClientRowActions();
   }
 
   setInterval(tick, 1000);
-  document.addEventListener("click", function() { setTimeout(tick, 80); }, true);
+  document.addEventListener("click", function() {
+    setTimeout(function() {
+      syncNativeShiftTimerNow(true);
+      cleanHubObjectStrings();
+      normalizeClientRowActions();
+    }, 80);
+  }, true);
+
   if (document.readyState !== "loading") tick();
   else document.addEventListener("DOMContentLoaded", tick);
 })();
