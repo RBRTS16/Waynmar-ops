@@ -6806,12 +6806,14 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-archived-cycles-v16">
-(function() {
-  if (window.__waynmarArchivedCyclesV16) return;
-  window.__waynmarArchivedCyclesV16 = true;
 
-  var expandedEmpKey = "";
+<script id="waynmar-archived-cycles-v17">
+(function() {
+  if (window.__waynmarArchivedCyclesV17) return;
+  window.__waynmarArchivedCyclesV17 = true;
+
+  var expandedEmp = "";
+  var activeCycleMeta = { num: "1", startDate: "", endDate: "", closedText: "" };
 
   function esc(s) {
     return String(s || "").replace(/[&<>"']/g, function(m) {
@@ -6819,111 +6821,119 @@ setTimeout(function(){
     });
   }
 
-  function getStateData() {
-    if (typeof state !== "undefined" && state && typeof state === "object") return state;
-    if (window.appState && typeof window.appState === "object") return window.appState;
+  function gatherAllStorageObjects() {
+    var objs = [];
     for (var i = 0; i < localStorage.length; i++) {
       try {
         var raw = localStorage.getItem(localStorage.key(i));
-        if (raw && raw[0] === "{") {
-          var parsed = JSON.parse(raw);
-          if (parsed && (Array.isArray(parsed.closedPayCycles) || Array.isArray(parsed.shiftLogs))) {
-            return parsed;
-          }
-        }
+        if (raw && raw[0] === "{") objs.push(JSON.parse(raw));
       } catch (e) {}
     }
-    return {};
+    return objs;
   }
 
-  function getClosedCycles(st) {
-    if (st && Array.isArray(st.closedPayCycles) && st.closedPayCycles.length) return st.closedPayCycles;
-    return [];
-  }
-
-  function calcShiftHours(l) {
-    if (!l || typeof l !== "object") return 0;
-    if (typeof l.netHours === "number" && !isNaN(l.netHours)) return l.netHours;
-    if (l.netHours !== undefined && l.netHours !== "" && !isNaN(Number(l.netHours))) return Number(l.netHours);
-    if (typeof l.hours === "number" && !isNaN(l.hours)) return l.hours;
-    if (l.hours !== undefined && l.hours !== "" && !isNaN(Number(l.hours))) return Number(l.hours);
-    var inMs = l.clockInAt || (l.startedAt ? Date.parse(l.startedAt) : 0);
-    var outMs = l.clockOutAt || (l.endedAt ? Date.parse(l.endedAt) : 0);
-    if (inMs && outMs && outMs > inMs) {
-      var brkMin = Number(l.breakMinutes || l.lunchMinutes || 0) || 0;
-      return Math.max(0, (outMs - inMs) / 3600000 - brkMin / 60);
+  function calcHours(item) {
+    if (!item || typeof item !== "object") return 0;
+    if (item.netHours !== undefined && item.netHours !== "" && !isNaN(Number(item.netHours))) return Number(item.netHours);
+    if (item.hours !== undefined && item.hours !== "" && !isNaN(Number(item.hours))) return Number(item.hours);
+    var a = item.clockInAt || (item.startedAt ? Date.parse(item.startedAt) : 0);
+    var b = item.clockOutAt || (item.endedAt ? Date.parse(item.endedAt) : 0);
+    if (a && b && b > a) {
+      var brk = Number(item.breakMinutes || item.lunchMinutes || 0) || 0;
+      return Math.max(0, (b - a) / 3600000 - brk / 60);
     }
     return 0;
   }
 
-  function getCycleShifts(rec, st) {
-    var logs = [];
-    if (rec && Array.isArray(rec.shiftLogs) && rec.shiftLogs.length) logs = rec.shiftLogs;
-    else if (rec && Array.isArray(rec.shifts) && rec.shifts.length) logs = rec.shifts;
-    else if (st && Array.isArray(st.shiftLogs) && st.shiftLogs.length) {
-      var sDate = (rec && rec.startDate) ? String(rec.startDate).slice(0, 10) : "";
-      var eDate = (rec && rec.endDate) ? String(rec.endDate).slice(0, 10) : "";
-      logs = st.shiftLogs.filter(function(item) {
-        var d = String((item && item.date) || "").slice(0, 10);
-        if (!d) return false;
-        if (sDate && d < sDate) return false;
-        if (eDate && d > eDate) return false;
-        return true;
+  function extractEmployeesFromPage() {
+    var names = [];
+    var seen = {};
+    // Read visible employee names from the payroll list on screen if present
+    document.querySelectorAll("div, button, a, span").forEach(function(el) {
+      if (!el || (el.closest && el.closest("#wcy-v17-overlay"))) return;
+      if (el.children.length > 3) return;
+      var t = (el.innerText || el.textContent || "").trim();
+      var m = t.match(/^([A-Z][a-zA-Z.'-]+(?:\s+[A-Z][a-zA-Z.'-]+){1,2})\s+(?:CASUAL|FULL TIME|PART TIME|PIN)/);
+      if (m && !seen[m[1].toLowerCase()]) {
+        seen[m[1].toLowerCase()] = true;
+        names.push(m[1]);
+      }
+    });
+    if (!names.length) {
+      var objs = gatherAllStorageObjects();
+      objs.forEach(function(o) {
+        if (Array.isArray(o.users)) {
+          o.users.forEach(function(u) {
+            if (u && u.name && !seen[String(u.name).toLowerCase()]) {
+              seen[String(u.name).toLowerCase()] = true;
+              names.push(u.name);
+            }
+          });
+        }
       });
     }
-    return logs;
+    return names;
   }
 
-  function buildEmployeeSummaries(rec, st) {
-    var logs = getCycleShifts(rec, st);
-    var users = (st && Array.isArray(st.users)) ? st.users : [];
+  function buildEmpRows(meta) {
+    var empNames = extractEmployeesFromPage();
     var map = {};
     var order = [];
 
-    function ensureEmp(id, name) {
-      var key = (id ? String(id) : "") || String(name || "Employee").trim().toLowerCase();
-      if (!map[key]) {
-        map[key] = {
-          key: key,
-          id: id || "",
-          name: name || "Employee",
-          totalHours: 0,
-          days: []
-        };
-        order.push(key);
+    function getOrCreate(nm) {
+      var k = String(nm || "Employee").trim().toLowerCase();
+      if (!map[k]) {
+        map[k] = { key: k, name: nm || "Employee", total: 0, days: [] };
+        order.push(k);
       }
-      return map[key];
+      return map[k];
     }
 
-    users.forEach(function(u) {
-      if (!u || !u.name) return;
-      ensureEmp(u.id, u.name);
-    });
+    empNames.forEach(function(n) { getOrCreate(n); });
 
-    if (rec && Array.isArray(rec.employees)) {
-      rec.employees.forEach(function(emp) {
-        var entry = ensureEmp(emp.id || emp.userId, emp.name || emp.userName || "Employee");
-        var h = emp.netHours !== undefined ? Number(emp.netHours) : (emp.totalHours !== undefined ? Number(emp.totalHours) : (emp.hours !== undefined ? Number(emp.hours) : 0));
-        if (!isNaN(h) && h > 0 && entry.totalHours === 0) entry.totalHours = h;
-      });
-    }
-
-    logs.forEach(function(l) {
-      var uId = l.userId || l.employeeId || "";
-      var uName = l.userName || l.employeeName || l.name || "";
-      if (!uName && uId) {
-        var uMatch = users.find(function(x) { return String(x.id) === String(uId); });
-        if (uMatch) uName = uMatch.name;
+    var objs = gatherAllStorageObjects();
+    objs.forEach(function(o) {
+      if (Array.isArray(o.closedPayCycles)) {
+        var cyc = o.closedPayCycles.find(function(c) { return String(c.cycleNumber) === String(meta.num); });
+        if (cyc) {
+          if (cyc.startDate && !meta.startDate) meta.startDate = cyc.startDate;
+          if (cyc.endDate && !meta.endDate) meta.endDate = cyc.endDate;
+          if (Array.isArray(cyc.employees)) {
+            cyc.employees.forEach(function(e) {
+              var ent = getOrCreate(e.name || e.userName || "Employee");
+              var h = e.netHours !== undefined ? Number(e.netHours) : (e.totalHours !== undefined ? Number(e.totalHours) : (e.hours !== undefined ? Number(e.hours) : 0));
+              if (!isNaN(h) && h > 0 && ent.total === 0) ent.total = h;
+            });
+          }
+          var cLogs = Array.isArray(cyc.shiftLogs) ? cyc.shiftLogs : (Array.isArray(cyc.shifts) ? cyc.shifts : []);
+          cLogs.forEach(function(l) {
+            var ent = getOrCreate(l.userName || l.employeeName || l.name || "Employee");
+            var hrs = calcHours(l);
+            ent.total += hrs;
+            ent.days.push({
+              date: String(l.date || "").slice(0, 10) || "Day",
+              label: l.jobTitle || l.jobName || l.machineName || "",
+              hours: hrs
+            });
+          });
+        }
       }
-      if (!uName) uName = "Employee";
-      var entry = ensureEmp(uId, uName);
-      var hrs = calcShiftHours(l);
-      entry.totalHours += hrs;
-      entry.days.push({
-        date: String(l.date || "").slice(0, 10) || "Day",
-        label: l.jobTitle || l.jobName || l.machineName || "",
-        hours: hrs
-      });
+      if (Array.isArray(o.shiftLogs)) {
+        o.shiftLogs.forEach(function(l) {
+          var dt = String((l && l.date) || "").slice(0, 10);
+          if (!dt) return;
+          if (meta.startDate && dt < meta.startDate) return;
+          if (meta.endDate && dt > meta.endDate) return;
+          var ent = getOrCreate(l.userName || l.employeeName || l.name || "Employee");
+          var hrs = calcHours(l);
+          ent.total += hrs;
+          ent.days.push({
+            date: dt,
+            label: l.jobTitle || l.jobName || l.machineName || "",
+            hours: hrs
+          });
+        });
+      }
     });
 
     return order.map(function(k) {
@@ -6933,25 +6943,25 @@ setTimeout(function(){
     });
   }
 
-  function ensureCycleModal() {
-    var ov = document.getElementById("wcy-v16-overlay");
+  function ensureOverlay() {
+    var ov = document.getElementById("wcy-v17-overlay");
     if (!ov) {
       ov = document.createElement("div");
-      ov.id = "wcy-v16-overlay";
+      ov.id = "wcy-v17-overlay";
       ov.style.cssText =
         "position:fixed;inset:0;background:rgba(13,16,20,0.88);z-index:2147483647;" +
         "display:none;align-items:center;justify-content:center;padding:12px;";
       ov.innerHTML =
         "<div style='width:100%;max-width:540px;max-height:88vh;display:flex;flex-direction:column;background:#FFFFFF;border:2px solid #0D1014;border-radius:2px;overflow:hidden;'>" +
         "  <div style='display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0D1014;color:#FFCD11;font-weight:900;font-size:12px;'>" +
-        "    <span id='wcy-v16-title'>CLOSED FORTNIGHT</span>" +
-        "    <button type='button' id='wcy-v16-close' style='background:transparent;border:1px solid #475569;color:#FFF;padding:2px 8px;border-radius:2px;font-weight:800;cursor:pointer;'>X</button>" +
+        "    <span id='wcy-v17-title'>CLOSED FORTNIGHT</span>" +
+        "    <button type='button' id='wcy-v17-close' style='background:transparent;border:1px solid #475569;color:#FFF;padding:2px 8px;border-radius:2px;font-weight:800;cursor:pointer;'>X</button>" +
         "  </div>" +
-        "  <div id='wcy-v16-body' style='padding:12px;overflow-y:auto;font-size:12px;color:#0F172A;'></div>" +
+        "  <div id='wcy-v17-body' style='padding:12px;overflow-y:auto;font-size:12px;color:#0F172A;'></div>" +
         "</div>";
       document.body.appendChild(ov);
 
-      document.getElementById("wcy-v16-close").addEventListener("click", function(e) {
+      document.getElementById("wcy-v17-close").addEventListener("click", function(e) {
         e.preventDefault();
         e.stopPropagation();
         ov.style.display = "none";
@@ -6963,28 +6973,23 @@ setTimeout(function(){
     return ov;
   }
 
-  function renderCycleModal(cycleNum) {
-    var st = getStateData();
-    var cycles = getClosedCycles(st);
-    var rec = cycles.find(function(c) { return String(c.cycleNumber) === String(cycleNum); }) || cycles[0];
-    if (!rec) return;
+  function renderModal() {
+    var ov = ensureOverlay();
+    var titleEl = document.getElementById("wcy-v17-title");
+    var bodyEl = document.getElementById("wcy-v17-body");
+    var emps = buildEmpRows(activeCycleMeta);
 
-    var ov = ensureCycleModal();
-    var titleEl = document.getElementById("wcy-v16-title");
-    var bodyEl = document.getElementById("wcy-v16-body");
-
-    var cNum = rec.cycleNumber !== undefined ? rec.cycleNumber : cycleNum;
-    var sDate = rec.startDate || "";
-    var eDate = rec.endDate || "";
     if (titleEl) {
-      titleEl.textContent = "CYCLE #" + cNum + (sDate && eDate ? " (" + sDate + " → " + eDate + ")" : "");
+      var range = (activeCycleMeta.startDate && activeCycleMeta.endDate)
+        ? (" (" + activeCycleMeta.startDate + " → " + activeCycleMeta.endDate + ")")
+        : "";
+      titleEl.textContent = "CYCLE #" + (activeCycleMeta.num || "1") + range;
     }
 
-    var emps = buildEmployeeSummaries(rec, st);
     var html = emps.map(function(emp) {
-      var isOpen = expandedEmpKey === emp.key;
+      var open = expandedEmp === emp.key;
       var daysHtml = "";
-      if (isOpen) {
+      if (open) {
         if (emp.days.length) {
           daysHtml = "<div style='background:#F8FAFC;border:1px solid #CBD5E1;border-top:none;padding:6px 10px;margin-bottom:8px;'>" +
             emp.days.map(function(d) {
@@ -6995,28 +7000,28 @@ setTimeout(function(){
             }).join("") +
             "</div>";
         } else {
-          daysHtml = "<div style='background:#F8FAFC;border:1px solid #CBD5E1;border-top:none;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#475569;'>No daily shift entries recorded for this cycle.</div>";
+          daysHtml = "<div style='background:#F8FAFC;border:1px solid #CBD5E1;border-top:none;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#475569;'>No daily entries in this cycle.</div>";
         }
       }
 
       return "<div>" +
-        "  <button type='button' class='wcy-v16-emp-btn' data-emp-key='" + esc(emp.key) + "' style='width:100%;text-align:left;padding:9px 11px;background:#161C24;color:#FFF;border:none;border-left:4px solid #FFCD11;margin-bottom:" + (isOpen ? "0" : "6px") + ";display:flex;justify-content:space-between;align-items:center;cursor:pointer;'>" +
+        "  <button type='button' class='wcy-v17-emp' data-ekey='" + esc(emp.key) + "' style='width:100%;text-align:left;padding:10px 12px;background:#161C24;color:#FFF;border:none;border-left:4px solid #FFCD11;margin-bottom:" + (open ? "0" : "6px") + ";display:flex;justify-content:space-between;align-items:center;cursor:pointer;'>" +
         "    <span style='font-weight:800;font-size:13px;'>" + esc(emp.name) + "</span>" +
-        "    <span style='font-weight:900;font-size:13px;color:#FFCD11;'>" + Number(emp.totalHours || 0).toFixed(2) + "h</span>" +
+        "    <span style='font-weight:900;font-size:13px;color:#FFCD11;'>" + Number(emp.total || 0).toFixed(2) + "h</span>" +
         "  </button>" +
         daysHtml +
         "</div>";
     }).join("");
 
     if (bodyEl) {
-      bodyEl.innerHTML = html || "<div style='padding:10px;color:#475569;'>No employee hours in this cycle.</div>";
-      bodyEl.querySelectorAll(".wcy-v16-emp-btn").forEach(function(btn) {
-        btn.addEventListener("click", function(e) {
+      bodyEl.innerHTML = html || "<div style='padding:10px;color:#475569;'>No employees found.</div>";
+      bodyEl.querySelectorAll(".wcy-v17-emp").forEach(function(b) {
+        b.addEventListener("click", function(e) {
           e.preventDefault();
           e.stopPropagation();
-          var k = btn.getAttribute("data-emp-key") || "";
-          expandedEmpKey = (expandedEmpKey === k) ? "" : k;
-          renderCycleModal(cNum);
+          var k = b.getAttribute("data-ekey") || "";
+          expandedEmp = (expandedEmp === k) ? "" : k;
+          renderModal();
         });
       });
     }
@@ -7024,47 +7029,29 @@ setTimeout(function(){
     ov.style.display = "flex";
   }
 
-  function markArchivedRows() {
-    var st = getStateData();
-    var cycles = getClosedCycles(st);
-    if (!cycles.length) return;
-    document.querySelectorAll("div, section, li, button, a").forEach(function(el) {
-      if (!el || (el.closest && el.closest("#wcy-v16-overlay"))) return;
-      if (el.children.length > 4) return;
-      var txt = (el.innerText || el.textContent || "").trim();
-      if (!txt || txt.length > 200) return;
-      var m = txt.match(/Cycle\s*#\s*(\d+)/i);
-      if (m && /Closed/i.test(txt)) {
-        el.style.cursor = "pointer";
-        el.setAttribute("data-v16-cycle", m[1]);
-      }
-    });
-  }
-
   document.addEventListener("click", function(ev) {
-    var row = ev.target && ev.target.closest ? ev.target.closest("[data-v16-cycle]") : null;
-    if (!row) {
-      var cand = ev.target && ev.target.closest ? ev.target.closest("div, button, a, li") : null;
-      if (cand) {
-        var txt = (cand.innerText || cand.textContent || "").trim();
-        var m = txt.match(/Cycle\s*#\s*(\d+)/i);
-        if (m && /Closed/i.test(txt) && txt.length < 200) {
-          row = cand;
-          row.setAttribute("data-v16-cycle", m[1]);
-        }
-      }
-    }
-    if (!row) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-    expandedEmpKey = "";
-    renderCycleModal(row.getAttribute("data-v16-cycle") || "");
-  }, true);
+    if (ev.target && ev.target.closest && ev.target.closest("#wcy-v17-overlay")) return;
+    var node = ev.target && ev.target.closest ? ev.target.closest("div, button, a, li, p, span") : null;
+    if (!node) return;
+    var txt = (node.innerText || node.textContent || "").trim();
+    if (!txt || txt.length > 220) return;
+    var m = txt.match(/Cycle\s*#\s*(\d+)/i);
+    if (m && /Closed/i.test(txt)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
 
-  setInterval(markArchivedRows, 800);
-  if (document.readyState !== "loading") markArchivedRows();
-  else document.addEventListener("DOMContentLoaded", markArchivedRows);
+      var dr = txt.match(/(\d{4}-\d{2}-\d{2})\s*→\s*(\d{4}-\d{2}-\d{2})/);
+      activeCycleMeta = {
+        num: m[1],
+        startDate: dr ? dr[1] : "",
+        endDate: dr ? dr[2] : "",
+        closedText: txt
+      };
+      expandedEmp = "";
+      renderModal();
+    }
+  }, true);
 })();
 </script>
 </body>
