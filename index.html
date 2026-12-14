@@ -1325,7 +1325,7 @@
 
       function syncSelectedClockContext() {
         var sh = getActiveShift();
-        var availableJobs = state.jobs.filter(function (j) { return (j.status !== 'completed' && j.status !== 'waiting'); });
+        var availableJobs = state.jobs.filter(function (j) { return ((j.status !== 'completed' && j.status !== 'waiting') && j.status !== 'waiting'); });
         if (sh) {
           if (!selectedJobForClock || !availableJobs.some(function (j) { return j.id === selectedJobForClock; })) {
             selectedJobForClock = sh.jobId || (availableJobs[0] ? availableJobs[0].id : '');
@@ -1613,7 +1613,7 @@
         var sc = getSiteCfg();
         var u = currentUser();
         var sh = getActiveShift();
-        var selectableJobs = state.jobs.filter(function (j) { return (j.status !== 'completed' && j.status !== 'waiting'); });
+        var selectableJobs = state.jobs.filter(function (j) { return ((j.status !== 'completed' && j.status !== 'waiting') && j.status !== 'waiting'); });
 
         var loggedInMach = (sh && sh.machineId) ? state.machines.find(function (m) { return m.id === sh.machineId; }) : null;
         var dropdownMach = state.machines.find(function (m) { return m.id === selectedMachineForClock; }) || state.machines[0] || null;
@@ -2858,7 +2858,7 @@
               '<div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #CBD5E1;">' +
                 (j.status !== 'active' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="active" class="ind-btn" style="padding:5px 9px;background:#FFCD11;font-size:10px;">MOVE TO ACTIVE</button>' : '') +
                 (j.status !== 'waiting' ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="waiting" class="ind-btn" style="padding:5px 9px;background:#E2E8F0;font-size:10px;">TO WAITING</button>' : '') +
-                ((j.status !== 'completed' && j.status !== 'waiting') ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="completed" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">COMPLETED</button>' : '') +
+                (((j.status !== 'completed' && j.status !== 'waiting') && j.status !== 'waiting') ? '<button type="button" data-action="set-job-status" data-id="' + esc(j.id) + '" data-status="completed" class="ind-btn" style="padding:5px 9px;background:#0099B8;color:#FFFFFF;font-size:10px;">COMPLETED</button>' : '') +
                 '<button type="button" data-action="confirm-delete-job" data-id="' + esc(j.id) + '" class="ind-btn" style="padding:5px 9px;background:#FEE2E2;color:#991B1B;font-size:10px;">DELETE JOB</button>' +
               '</div>' +
             '</div>';
@@ -4001,7 +4001,7 @@ function buildAdminTab() {
           var rmJob = state.jobs.find(function (x) { return x.id === rmJobId; });
           state.jobs = state.jobs.filter(function (x) { return x.id !== rmJobId; });
           if (selectedJobForClock === rmJobId) {
-            var nextAv = state.jobs.filter(function (j) { return (j.status !== 'completed' && j.status !== 'waiting'); });
+            var nextAv = state.jobs.filter(function (j) { return ((j.status !== 'completed' && j.status !== 'waiting') && j.status !== 'waiting'); });
             selectedJobForClock = nextAv[0] ? nextAv[0].id : '';
           }
           saveAppState();
@@ -9314,120 +9314,45 @@ setTimeout(function(){
   }, true);
 })();
 </script>
-<script id="waynmar-clock-filters-js">
+
+
+
+
+<script id="waynmar-all-three-fix-v3">
 (function() {
-  if (window.__waynmarClockFiltersV2) return;
-  window.__waynmarClockFiltersV2 = true;
+  if (window.__waynmarAllThreeFixV3) return;
+  window.__waynmarAllThreeFixV3 = true;
 
-  function isNonClockable(txt) {
-    if (!txt) return false;
-    return /non[\s_-]*clockable|no[\s_-]*clock|not[\s_-]*clockable|clockable\s*[:=]\s*(false|no|0)|disabled\s*for\s*clock|unclockable/i.test(txt);
-  }
-
-  function isInactiveJob(txt) {
-    if (!txt) return false;
-    return /(waiting|completed|complete|done|closed|finished|archived)/i.test(txt);
-  }
-
-  function onClockScreen() {
-    var bodyTxt = (document.body && document.body.innerText) || "";
-    if (/CLOCK[\s-]*ON|CLOCK IN|CLOCK OUT|SELECT JOB|SELECT ASSET/i.test(bodyTxt)) {
-      var activeNav = document.querySelector(".active, [aria-selected='true']");
-      var navTxt = activeNav ? (activeNav.innerText || activeNav.textContent || "") : "";
-      if (/clock/i.test(navTxt)) return true;
-    }
-    var panels = document.querySelectorAll("[id*='clock' i], [data-tab*='clock' i], [data-page*='clock' i]");
-    for (var i = 0; i < panels.length; i++) {
-      if (panels[i].offsetParent !== null) return true;
-    }
-    return false;
-  }
-
-  function runClockFilters() {
-    if (!onClockScreen()) return;
-
-    document.querySelectorAll("select").forEach(function(sel) {
-      var label = ((sel.id || "") + " " + (sel.name || "") + " " + (sel.getAttribute("aria-label") || "") + " " + (sel.previousElementSibling ? sel.previousElementSibling.textContent : "")).toLowerCase();
-      var isJob = /job|work|project|site/i.test(label);
-      var isAsset = /asset|machine|fleet|unit|vehicle|plant|gear|equip/i.test(label);
-      if (!isJob && !isAsset) return;
-
-      Array.prototype.forEach.call(sel.options || [], function(opt) {
-        var t = (opt.textContent || opt.innerText || "") + " " + (opt.value || "");
-        var attrNoClock = opt.getAttribute("data-clockable") === "false" || opt.getAttribute("data-non-clockable") === "true" || opt.dataset.clockable === "false";
-        var st = (opt.getAttribute("data-status") || opt.dataset.status || "").toLowerCase();
-        var hide = attrNoClock || isNonClockable(t) || (isJob && (st === "waiting" || st === "completed" || st === "done" || isInactiveJob(t)));
-        if (hide && !opt.selected) {
-          opt.hidden = true;
-          opt.disabled = true;
-          opt.style.display = "none";
-        } else if (!hide) {
-          opt.hidden = false;
-          opt.disabled = false;
-          opt.style.display = "";
-        }
-      });
-    });
-
-    document.querySelectorAll("option, li, tr, button, .card, .row, .item, [class*='job' i], [class*='asset' i], [class*='fleet' i], [class*='machine' i]").forEach(function(el) {
-      if (!el || el.closest && el.closest("#waynmar-cycle-modal")) return;
-      if (el.tagName === "BODY" || el.tagName === "HTML" || el.tagName === "SELECT") return;
-      if (el.querySelector && el.querySelector("select, input, textarea")) return;
-      var txt = (el.innerText || el.textContent || "").trim();
-      if (!txt || txt.length > 240) return;
-      var st = (el.getAttribute("data-status") || (el.dataset && el.dataset.status) || "").toLowerCase();
-      var attrNoClock = el.getAttribute("data-clockable") === "false" || el.getAttribute("data-non-clockable") === "true" || (el.dataset && el.dataset.clockable === "false");
-      if (attrNoClock || isNonClockable(txt) || st === "waiting" || st === "completed" || isInactiveJob(txt)) {
-        el.style.display = "none";
-      }
-    });
-  }
-
-  setInterval(runClockFilters, 300);
-  document.addEventListener("change", function() { setTimeout(runClockFilters, 40); }, true);
-  document.addEventListener("click", function() { setTimeout(runClockFilters, 80); }, true);
-  if (document.readyState !== "loading") runClockFilters();
-  else document.addEventListener("DOMContentLoaded", runClockFilters);
-})();
-</script>
-
-
-<script id="waynmar-exact-clock-filter">
-(function() {
-  /* WAYNMAR_EXACT_CLOCK_ASSET_JOB_FILTER */
-  if (window.__waynmarExactClockFilter) return;
-  window.__waynmarExactClockFilter = true;
-
-  function isNonClockableAsset(objOrText) {
-    if (!objOrText) return false;
-    if (typeof objOrText === "object") {
-      if (objOrText.clockable === false || objOrText.canClock === false || objOrText.nonClockable === true) return true;
-      var st = String(objOrText.status || objOrText.clockStatus || "").toLowerCase();
+  function isNonClockable(textOrObj) {
+    if (!textOrObj) return false;
+    if (typeof textOrObj === "object") {
+      if (textOrObj.clockable === false || textOrObj.canClock === false || textOrObj.allowClock === false || textOrObj.nonClockable === true) return true;
+      var st = String(textOrObj.status || textOrObj.clockMode || "").toLowerCase();
       if (/non.?clock|no.?clock|unclock|disabled/.test(st)) return true;
-      objOrText = JSON.stringify(objOrText);
+      textOrObj = JSON.stringify(textOrObj);
     }
-    return /non[\s_-]*clockable|no[\s_-]*clock|not[\s_-]*clockable|unclockable|clockable["']?\s*[:=]\s*false/i.test(String(objOrText));
+    return /non[\s_-]*clockable|no[\s_-]*clock|not[\s_-]*clockable|unclockable|clockable\s*[:=]\s*(false|no|0)|cannot\s*clock/i.test(String(textOrObj));
   }
 
-  function isWaitingOrCompleted(txt, statusAttr) {
-    var s = String(statusAttr || "").toLowerCase();
+  function isInactiveJob(txt, statusVal) {
+    var s = String(statusVal || "").toLowerCase();
     if (s === "waiting" || s === "completed" || s === "done" || s === "closed") return true;
     return /(waiting|completed|complete|done|closed)/i.test(String(txt || ""));
   }
 
-  function applyFilters() {
+  function applyAllFixes() {
+    // A. Clock-On dropdowns: exclude waiting/completed jobs & non-clockable assets
     document.querySelectorAll("select").forEach(function(sel) {
-      var ctx = ((sel.id || "") + " " + (sel.name || "") + " " + (sel.className || "")).toLowerCase();
-      var isAssetSel = /asset|machine|fleet|unit|vehicle|plant|gear|equip/i.test(ctx);
-      var isJobSel = /job|work|project|site/i.test(ctx);
-      if (!isAssetSel && !isJobSel) return;
+      var ctx = ((sel.id || "") + " " + (sel.name || "") + " " + (sel.className || "") + " " + (sel.getAttribute("aria-label") || "")).toLowerCase();
+      var isAsset = /asset|machine|fleet|unit|vehicle|plant|gear|equip/i.test(ctx);
+      var isJob = /job|work|project|site/i.test(ctx);
+      if (!isAsset && !isJob) return;
 
       Array.prototype.forEach.call(sel.options || [], function(opt) {
         var txt = (opt.textContent || opt.innerText || "") + " " + (opt.value || "");
         var st = opt.getAttribute("data-status") || (opt.dataset && opt.dataset.status) || "";
         var noClockAttr = opt.getAttribute("data-clockable") === "false" || opt.getAttribute("data-non-clockable") === "true" || (opt.dataset && opt.dataset.clockable === "false");
-        var hide = (isAssetSel && (noClockAttr || isNonClockableAsset(txt))) ||
-                   (isJobSel && isWaitingOrCompleted(txt, st));
+        var hide = (isAsset && (noClockAttr || isNonClockable(txt))) || (isJob && isInactiveJob(txt, st));
         if (hide && !opt.selected) {
           opt.hidden = true;
           opt.disabled = true;
@@ -9440,28 +9365,40 @@ setTimeout(function(){
       });
     });
 
-    var clockAreas = document.querySelectorAll("#clockTab, #tab-clock, [data-tab='clock'], [id*='clock' i]");
-    clockAreas.forEach(function(area) {
-      if (!area || area.id === "waynmar-cycle-modal") return;
-      area.querySelectorAll("option, li, tr, button, .card, .row, .item, div").forEach(function(el) {
-        if (!el || el === area || (el.closest && el.closest("#waynmar-cycle-modal"))) return;
-        if (el.querySelector && el.querySelector("select, input, textarea")) return;
-        var txt = (el.innerText || el.textContent || "").trim();
-        if (!txt || txt.length > 220) return;
-        var st = el.getAttribute("data-status") || (el.dataset && el.dataset.status) || "";
-        var noClockAttr = el.getAttribute("data-clockable") === "false" || el.getAttribute("data-non-clockable") === "true" || (el.dataset && el.dataset.clockable === "false");
-        if (noClockAttr || isNonClockableAsset(txt) || isWaitingOrCompleted(txt, st)) {
-          el.style.display = "none";
-        }
-      });
+    // B. Clock-On lists/cards: hide non-clockable assets and waiting/completed jobs
+    document.querySelectorAll("option, li, tr, button, .card, .row, .item, [class*='job' i], [class*='asset' i], [class*='fleet' i], [class*='machine' i]").forEach(function(el) {
+      if (!el || (el.closest && (el.closest("#waynmar-cycle-modal") || el.closest("[id*='hub' i]") || el.closest("[class*='hub' i]")))) return;
+      if (el.tagName === "BODY" || el.tagName === "HTML" || el.tagName === "SELECT") return;
+      if (el.querySelector && el.querySelector("select, input, textarea")) return;
+      var txt = (el.innerText || el.textContent || "").trim();
+      if (!txt || txt.length > 220) return;
+      var st = el.getAttribute("data-status") || (el.dataset && el.dataset.status) || "";
+      var noClockAttr = el.getAttribute("data-clockable") === "false" || el.getAttribute("data-non-clockable") === "true" || (el.dataset && el.dataset.clockable === "false");
+      if (noClockAttr || isNonClockable(txt) || isInactiveJob(txt, st)) {
+        el.style.display = "none";
+      }
+    });
+
+    // C. Client list rows: hide EDIT, DEL/DELETE, and +JOB buttons on client cards outside the Client Hub
+    document.querySelectorAll("button, a").forEach(function(btn) {
+      if (!btn || (btn.closest && (btn.closest("#waynmar-cycle-modal") || btn.closest("[id*='client-hub' i]") || btn.closest("[id*='clientHub' i]") || btn.closest("[class*='client-hub' i]") || btn.closest("[class*='hub-modal' i]")))) return;
+      var label = (btn.innerText || btn.textContent || "").trim().toUpperCase();
+      var act = ((btn.getAttribute("data-action") || "") + " " + (btn.getAttribute("onclick") || "") + " " + (btn.className || "")).toLowerCase();
+      var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
+      var rowTxt = row ? (row.innerText || row.textContent || "") : "";
+      var looksLikeClientRow = /hub/i.test(rowTxt) || /primary:/i.test(rowTxt) || /client/i.test(act) || /client/i.test(row && (row.id || row.className) || "");
+      var isTargetBtn = label === "EDIT" || label === "DEL" || label === "DELETE" || /^\+\s*JOB$/i.test(label) || /edit.?client|del.?client|delete.?client|add.?job/i.test(act);
+      if (looksLikeClientRow && isTargetBtn) {
+        btn.style.display = "none";
+      }
     });
   }
 
-  setInterval(applyFilters, 300);
-  document.addEventListener("change", function() { setTimeout(applyFilters, 40); }, true);
-  document.addEventListener("click", function() { setTimeout(applyFilters, 80); }, true);
-  if (document.readyState !== "loading") applyFilters();
-  else document.addEventListener("DOMContentLoaded", applyFilters);
+  setInterval(applyAllFixes, 300);
+  document.addEventListener("change", function() { setTimeout(applyAllFixes, 40); }, true);
+  document.addEventListener("click", function() { setTimeout(applyAllFixes, 80); }, true);
+  if (document.readyState !== "loading") applyAllFixes();
+  else document.addEventListener("DOMContentLoaded", applyAllFixes);
 })();
 </script>
 
