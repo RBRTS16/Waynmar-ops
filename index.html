@@ -6189,53 +6189,45 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-lunch-hub-v9">
+
+<script id="waynmar-contact-edit-dir-v10">
 (function() {
-  if (window.__waynmarLunchHubV9) return;
-  window.__waynmarLunchHubV9 = true;
+  if (window.__waynmarContactEditDirV10) return;
+  window.__waynmarContactEditDirV10 = true;
 
   var lastKey = "";
-  var currentHubClient = "";
-  var currentHubFilter = "ALL";
+  var curClient = "";
+  var curTab = "ALL";
+  var editOpen = false;
 
-  function extractContactEntry(v, fallbackRole) {
+  function extractContact(v, defRole) {
     if (!v) return null;
     if (typeof v === "string" || typeof v === "number") {
       var s = String(v).trim();
       if (!s || /^\[object Object\]$/i.test(s)) return null;
-      var phoneMatch = s.match(/(\+?\d[\d\s()-]{6,}\d)/);
-      var emailMatch = s.match(/([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i);
-      return {
-        name: s,
-        role: fallbackRole || "",
-        phone: phoneMatch ? phoneMatch[1].trim() : "",
-        email: emailMatch ? emailMatch[1].trim() : ""
-      };
+      var ph = s.match(/(\+?\d[\d\s()-]{6,}\d)/);
+      var em = s.match(/([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i);
+      return { name: s, role: defRole || "", phone: ph ? ph[1].trim() : "", email: em ? em[1].trim() : "" };
     }
     if (Array.isArray(v)) {
       for (var i = 0; i < v.length; i++) {
-        var item = extractContactEntry(v[i], fallbackRole);
-        if (item) return item;
+        var m = extractContact(v[i], defRole);
+        if (m) return m;
       }
       return null;
     }
     if (typeof v === "object") {
       var nm = String(v.name || v.fullName || v.contactName || v.person || "").trim();
-      var rl = String(v.role || v.title || fallbackRole || "").trim();
-      var ph = String(v.phone || v.mobile || v.tel || "").trim();
-      var em = String(v.email || "").trim();
-      if (!nm && !ph && !em) return null;
-      return {
-        name: nm || ph || em,
-        role: rl,
-        phone: ph,
-        email: em
-      };
+      var rl = String(v.role || v.title || defRole || "").trim();
+      var ph2 = String(v.phone || v.mobile || v.tel || "").trim();
+      var em2 = String(v.email || "").trim();
+      if (!nm && !ph2 && !em2) return null;
+      return { name: nm || ph2 || em2, role: rl, phone: ph2, email: em2 };
     }
     return null;
   }
 
-  function isLunchActiveNow(sh) {
+  function isLunchNow(sh) {
     if (sh && (sh.onLunch || sh.isOnLunch || sh.lunchActive || sh.onBreak || sh.lunchStartAt || sh.breakStartAt)) {
       if (!sh.lunchEndAt && !sh.breakEndAt) return true;
     }
@@ -6249,9 +6241,9 @@ setTimeout(function(){
       var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
       if (uid && st.activeLunch && st.activeLunch[uid]) return true;
     }
-    var pageTxt = (document.body && document.body.innerText) ? document.body.innerText : "";
-    if (/finish lunch|end lunch|lunch break active|currently on lunch/i.test(pageTxt)) {
-      if (!/start lunch break/i.test(pageTxt)) return true;
+    var t = (document.body && document.body.innerText) ? document.body.innerText : "";
+    if (/finish lunch|end lunch|lunch break active|currently on lunch/i.test(t) && !/start lunch break/i.test(t)) {
+      return true;
     }
     return false;
   }
@@ -6293,21 +6285,20 @@ setTimeout(function(){
     return null;
   }
 
-  function syncShiftNotification(force) {
+  function syncShiftNotif(force) {
     var bridge = window.WaynmarNotifBridge;
     if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
     var sh = getActiveShift();
     if (sh && (sh.clockInAt || sh.startTime)) {
       var ts = Number(sh.clockInAt || sh.startTime);
-      var onLunch = isLunchActiveNow(sh);
+      var lunch = isLunchNow(sh);
       var jobTitle = sh.jobTitle || sh.jobName || "";
       var machLabel = sh.machineName || sh.fleetNo || "";
-      var details = onLunch ? "On Lunch" : "Clocked On";
+      var details = lunch ? "On Lunch" : "Clocked On";
       if (jobTitle && machLabel) details += " • " + jobTitle + " (" + machLabel + ")";
       else if (jobTitle) details += " • " + jobTitle;
       else if (machLabel) details += " • " + machLabel;
       details += " since " + new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
       var key = "1|" + ts + "|" + details;
       if (force || key !== lastKey) {
         lastKey = key;
@@ -6322,16 +6313,15 @@ setTimeout(function(){
     }
   }
 
-  function escHtml(s) {
+  function esc(s) {
     return String(s || "").replace(/[&<>"']/g, function(m) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
     });
   }
 
-  function findClientData(clientName) {
-    var low = (clientName || "").trim().toLowerCase();
-    var found = null;
-    var jobs = [];
+  function getAllClientsList() {
+    var list = [];
+    var seen = {};
     var pools = [];
     if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
     if (window.appState && typeof window.appState === "object") pools.push(window.appState);
@@ -6343,39 +6333,62 @@ setTimeout(function(){
     }
     for (var p = 0; p < pools.length; p++) {
       var st = pools[p];
-      if (!st || typeof st !== "object") continue;
-      if (Array.isArray(st.clients)) {
-        for (var c = 0; c < st.clients.length; c++) {
-          var item = st.clients[c];
-          if (!item || typeof item !== "object") continue;
-          var nm = String(item.name || "").trim().toLowerCase();
-          if (low && (nm === low || (low.length > 3 && nm.indexOf(low) !== -1))) {
-            found = item;
-            break;
-          }
+      if (!st || !Array.isArray(st.clients)) continue;
+      st.clients.forEach(function(c) {
+        if (!c || typeof c !== "object") return;
+        var nm = String(c.name || "").trim();
+        if (!nm) return;
+        var k = nm.toLowerCase();
+        if (!seen[k]) {
+          seen[k] = true;
+          list.push(c);
         }
-      }
-      if (Array.isArray(st.jobs)) {
-        st.jobs.forEach(function(j) {
-          if (!j || typeof j !== "object") return;
-          var blob = JSON.stringify(j).toLowerCase();
-          var cidMatch = found && found.id && String(j.clientId || "") === String(found.id);
-          if (cidMatch || (low && blob.indexOf(low) !== -1)) {
-            var jt = j.title || j.name || "Job";
-            if (!jobs.some(function(x) { return (x.title || x.name) === jt; })) jobs.push(j);
-          }
-        });
-      }
-      if (found) break;
+      });
+      if (list.length) break;
     }
-    return { client: found, jobs: jobs };
+    return list;
   }
 
-  function saveClientChanges(origName, vals) {
+  function findClientAndJobs(clientName) {
+    var all = getAllClientsList();
+    var low = (clientName || "").trim().toLowerCase();
+    var found = null;
+    for (var i = 0; i < all.length; i++) {
+      var nm = String(all[i].name || "").trim().toLowerCase();
+      if (low && (nm === low || (low.length > 3 && nm.indexOf(low) !== -1))) {
+        found = all[i];
+        break;
+      }
+    }
+    if (!found && all.length) found = all[0];
+
+    var jobs = [];
+    var pools = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
+    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+    var targetLow = found ? String(found.name || "").trim().toLowerCase() : low;
+    for (var p = 0; p < pools.length; p++) {
+      var st = pools[p];
+      if (!st || !Array.isArray(st.jobs)) continue;
+      st.jobs.forEach(function(j) {
+        if (!j || typeof j !== "object") return;
+        var blob = JSON.stringify(j).toLowerCase();
+        var cidHit = found && found.id && String(j.clientId || "") === String(found.id);
+        if (cidHit || (targetLow && blob.indexOf(targetLow) !== -1)) {
+          var jt = j.title || j.name || "Job";
+          if (!jobs.some(function(x) { return (x.title || x.name) === jt; })) jobs.push(j);
+        }
+      });
+    }
+    return { client: found, jobs: jobs, allClients: all };
+  }
+
+  function saveClientAndContacts(origName, vals) {
     var low = (origName || "").trim().toLowerCase();
     var pools = [];
     if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
     if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+
     pools.forEach(function(st) {
       if (!st || !Array.isArray(st.clients)) return;
       st.clients.forEach(function(c) {
@@ -6383,22 +6396,25 @@ setTimeout(function(){
         var nm = String(c.name || "").trim().toLowerCase();
         if (low && (nm === low || (low.length > 3 && nm.indexOf(low) !== -1))) {
           c.name = vals.name;
-          c.phone = vals.primaryPhone || vals.secondaryPhone || "";
-          c.email = vals.primaryEmail || vals.secondaryEmail || "";
+          c.phone = vals.pPhone || vals.sPhone || "";
+          c.email = vals.pEmail || vals.sEmail || "";
           c.notes = vals.notes;
           c.primaryContact = {
-            name: vals.primaryName,
-            phone: vals.primaryPhone,
-            email: vals.primaryEmail
+            name: vals.pName,
+            role: vals.pRole || "Primary Contact",
+            phone: vals.pPhone,
+            email: vals.pEmail
           };
-          c.secondaryContact = (vals.secondaryName || vals.secondaryPhone || vals.secondaryEmail) ? {
-            name: vals.secondaryName,
-            phone: vals.secondaryPhone,
-            email: vals.secondaryEmail
+          c.secondaryContact = (vals.sName || vals.sPhone || vals.sEmail) ? {
+            name: vals.sName,
+            role: vals.sRole || "Secondary Contact",
+            phone: vals.sPhone,
+            email: vals.sEmail
           } : "";
         }
       });
     });
+
     if (typeof saveAppState === "function") {
       try { saveAppState(); } catch (e) {}
     }
@@ -6407,7 +6423,7 @@ setTimeout(function(){
     }
   }
 
-  function ensureHubOverlay() {
+  function ensureOverlay() {
     var ov = document.getElementById("wchub-overlay");
     if (!ov) {
       ov = document.createElement("div");
@@ -6415,154 +6431,219 @@ setTimeout(function(){
       ov.style.cssText = "position:fixed;inset:0;background:rgba(13,16,20,0.85);z-index:2147483640;display:none;align-items:center;justify-content:center;padding:12px;";
       ov.innerHTML =
         "<div class='wchub-dialog'>" +
-        "  <div class='wchub-hdr'><span id='wchub-title'>CLIENT HUB</span><button type='button' class='wchub-x' id='wchub-close'>X</button></div>" +
+        "  <div class='wchub-hdr'><span id='wchub-title'>CLIENT & CONTACT HUB</span><button type='button' class='wchub-x' id='wchub-close'>X</button></div>" +
         "  <div class='wchub-body' id='wchub-body'></div>" +
         "</div>";
       document.body.appendChild(ov);
     }
     var closeBtn = ov.querySelector(".wchub-x, #wchub-close");
-    if (closeBtn && !closeBtn.dataset.v9Bound) {
-      closeBtn.dataset.v9Bound = "1";
+    if (closeBtn && !closeBtn.dataset.v10Bound) {
+      closeBtn.dataset.v10Bound = "1";
       closeBtn.addEventListener("click", function(e) {
         e.preventDefault();
         e.stopPropagation();
+        editOpen = false;
         ov.style.display = "none";
       });
     }
-    if (!ov.dataset.v9BgBound) {
-      ov.dataset.v9BgBound = "1";
+    if (!ov.dataset.v10BgBound) {
+      ov.dataset.v10BgBound = "1";
       ov.addEventListener("click", function(e) {
-        if (e.target === ov) ov.style.display = "none";
+        if (e.target === ov) {
+          editOpen = false;
+          ov.style.display = "none";
+        }
       });
     }
     return ov;
   }
 
-  function renderContactCard(tierLabel, borderColor, badgeColor, entry, fallbackPhone, fallbackEmail) {
+  function contactCardHtml(tier, borderCol, badgeCol, entry, fbPhone, fbEmail) {
     var nm = entry && entry.name ? entry.name : "Not listed";
     var rl = entry && entry.role ? entry.role : "";
-    var ph = (entry && entry.phone) ? entry.phone : (fallbackPhone || "");
-    var em = (entry && entry.email) ? entry.email : (fallbackEmail || "");
+    var ph = (entry && entry.phone) ? entry.phone : (fbPhone || "");
+    var em = (entry && entry.email) ? entry.email : (fbEmail || "");
     var telHref = ph ? "tel:" + ph.replace(/[^+\d]/g, "") : "";
     var mailHref = em ? "mailto:" + em : "";
 
-    return "<div class='wchub-ccard' style='margin-bottom:8px;border-left:4px solid " + borderColor + ";'>" +
+    return "<div class='wchub-ccard' style='margin-bottom:8px;border-left:4px solid " + borderCol + ";'>" +
       "  <div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;'>" +
-      "    <span class='wchub-ctier' style='color:" + badgeColor + ";'>" + escHtml(tierLabel) + "</span>" +
-      (rl ? "<span style='font-size:10px;color:#94A3B8;font-weight:700;'>" + escHtml(rl) + "</span>" : "") +
+      "    <span class='wchub-ctier' style='color:" + badgeCol + ";'>" + esc(tier) + "</span>" +
+      (rl ? "<span style='font-size:10px;color:#94A3B8;font-weight:700;'>" + esc(rl) + "</span>" : "") +
       "  </div>" +
-      "  <div style='font-size:13px;font-weight:800;color:#FFFFFF;margin-bottom:4px;'>" + escHtml(nm) + "</div>" +
-      (ph ? "<div style='font-size:12px;color:#E2E8F0;margin-bottom:6px;'>Phone: <strong>" + escHtml(ph) + "</strong></div>" : "") +
-      (em ? "<div style='font-size:11px;color:#CBD5E1;margin-bottom:6px;'>Email: " + escHtml(em) + "</div>" : "") +
+      "  <div style='font-size:13px;font-weight:800;color:#FFFFFF;margin-bottom:4px;'>" + esc(nm) + "</div>" +
+      (ph ? "<div style='font-size:12px;color:#E2E8F0;margin-bottom:6px;'>Phone: <strong>" + esc(ph) + "</strong></div>" : "") +
+      (em ? "<div style='font-size:11px;color:#CBD5E1;margin-bottom:6px;'>Email: " + esc(em) + "</div>" : "") +
       "  <div style='display:flex;gap:8px;flex-wrap:wrap;'>" +
-      (telHref ? "<a class='wchub-call-link' href='" + escHtml(telHref) + "'>CALL " + escHtml(ph) + "</a>" : "") +
-      (mailHref ? "<a class='wchub-mail-link' href='" + escHtml(mailHref) + "'>EMAIL</a>" : "") +
+      (telHref ? "<a class='wchub-call-link' href='" + esc(telHref) + "'>CALL " + esc(ph) + "</a>" : "") +
+      (mailHref ? "<a class='wchub-mail-link' href='" + esc(mailHref) + "'>EMAIL</a>" : "") +
       "  </div>" +
       "</div>";
   }
 
-  function openClientHub(clientName, filterMode) {
-    currentHubClient = clientName || currentHubClient || "Client";
-    currentHubFilter = filterMode || currentHubFilter || "ALL";
-    var ov = ensureHubOverlay();
-    var info = findClientData(currentHubClient);
-    var c = info.client || {};
-    var cName = String(c.name || currentHubClient || "Client").trim();
+  function renderFullDirectory(allClients) {
+    var rows = [];
+    allClients.forEach(function(c) {
+      var cName = String(c.name || "Client").trim();
+      var basePh = typeof c.phone === "string" ? c.phone.trim() : "";
+      var p = extractContact(c.primaryContact, "Primary") || extractContact(c.contactName, "Primary") ||
+        (basePh ? { name: cName, role: "Primary", phone: basePh, email: "" } : null);
+      var s = extractContact(c.secondaryContact, "Secondary") || extractContact(c.altContact, "Secondary");
+
+      [
+        { tier: "PRIMARY", entry: p },
+        { tier: "SECONDARY", entry: s }
+      ].forEach(function(item) {
+        if (!item.entry) return;
+        var ph = item.entry.phone || (item.tier === "PRIMARY" ? basePh : "");
+        var nm = item.entry.name || cName;
+        var telHref = ph ? "tel:" + ph.replace(/[^+\d]/g, "") : "";
+        rows.push(
+          "<div class='wchub-ccard' style='margin-bottom:6px;border-left:3px solid " + (item.tier === "PRIMARY" ? "#FFCD11" : "#0099B8") + ";display:flex;justify-content:space-between;align-items:center;gap:8px;'>" +
+          "  <div style='min-width:0;'>" +
+          "    <div style='font-size:12px;font-weight:800;color:#FFF;'>" + esc(nm) + " <span style='font-size:10px;color:#94A3B8;font-weight:700;'>(" + esc(cName) + " • " + esc(item.tier) + ")</span></div>" +
+          "    <div style='font-size:11px;color:#E2E8F0;'>" + esc(ph || "No phone listed") + "</div>" +
+          "  </div>" +
+          (telHref ? "<a class='wchub-call-link' style='flex-shrink:0;' href='" + esc(telHref) + "'>CALL</a>" : "") +
+          "</div>"
+        );
+      });
+    });
+
+    if (!rows.length) {
+      return "<div style='padding:10px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:11px;color:#475569;'>No client phone numbers found.</div>";
+    }
+    return "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>ALL CLIENT CONTACTS (" + rows.length + ")</div>" + rows.join("");
+  }
+
+  function openHubModal(clientName, tabName) {
+    if (clientName) curClient = clientName;
+    if (tabName) curTab = tabName;
+
+    var ov = ensureOverlay();
+    var data = findClientAndJobs(curClient);
+    var c = data.client || {};
+    var cName = String(c.name || curClient || "Client").trim();
     var basePhone = typeof c.phone === "string" ? c.phone.trim() : "";
     var baseEmail = typeof c.email === "string" ? c.email.trim() : "";
     var notesStr = typeof c.notes === "string" ? c.notes.trim() : (typeof c.address === "string" ? c.address.trim() : "");
 
-    var prim = extractContactEntry(c.primaryContact, "Primary Contact") ||
-      extractContactEntry(c.contactName, "Primary Contact") ||
+    var prim = extractContact(c.primaryContact, "Primary Contact") ||
+      extractContact(c.contactName, "Primary Contact") ||
       (basePhone || baseEmail ? { name: cName, role: "Primary Contact", phone: basePhone, email: baseEmail } : null);
-
-    var sec = extractContactEntry(c.secondaryContact, "Secondary Contact") ||
-      extractContactEntry(c.altContact, "Secondary Contact") ||
-      (Array.isArray(c.contacts) && c.contacts.length > 1 ? extractContactEntry(c.contacts[1], "Secondary Contact") : null);
+    var sec = extractContact(c.secondaryContact, "Secondary Contact") ||
+      extractContact(c.altContact, "Secondary Contact");
 
     var hdr = ov.querySelector(".wchub-hdr span, .wchub-hdr div, #wchub-title");
-    if (hdr) hdr.textContent = cName + " — CLIENT & CONTACT HUB";
+    if (hdr) hdr.textContent = (curTab === "CONTACTS" ? "ALL CONTACTS DIRECTORY" : (cName + " — CLIENT HUB"));
 
     var body = ov.querySelector(".wchub-body, #wchub-body");
     if (body) {
-      var tabsHtml =
-        "<div style='display:flex;gap:6px;margin-bottom:10px;'>" +
-        "  <button type='button' class='wchub-flt " + (currentHubFilter === "ALL" ? "wchub-flt-on" : "") + "' data-ch-flt='ALL'>ALL</button>" +
-        "  <button type='button' class='wchub-flt " + (currentHubFilter === "PRIMARY" ? "wchub-flt-on" : "") + "' data-ch-flt='PRIMARY'>PRIMARY</button>" +
-        "  <button type='button' class='wchub-flt " + (currentHubFilter === "SECONDARY" ? "wchub-flt-on" : "") + "' data-ch-flt='SECONDARY'>SECONDARY</button>" +
+      var topBar =
+        "<div style='display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap;'>" +
+        "  <button type='button' class='wchub-flt " + (curTab === "CONTACTS" ? "wchub-flt-on" : "") + "' data-v10-tab='CONTACTS'>CONTACTS</button>" +
+        "  <button type='button' class='wchub-flt " + (curTab === "ALL" ? "wchub-flt-on" : "") + "' data-v10-tab='ALL'>ALL</button>" +
+        "  <button type='button' class='wchub-flt " + (curTab === "PRIMARY" ? "wchub-flt-on" : "") + "' data-v10-tab='PRIMARY'>PRIMARY</button>" +
+        "  <button type='button' class='wchub-flt " + (curTab === "SECONDARY" ? "wchub-flt-on" : "") + "' data-v10-tab='SECONDARY'>SECONDARY</button>" +
         "</div>";
 
-      var cardsHtml = "";
-      if (currentHubFilter === "ALL" || currentHubFilter === "PRIMARY") {
-        cardsHtml += renderContactCard("PRIMARY CONTACT", "#FFCD11", "#FFCD11", prim, prim ? "" : basePhone, prim ? "" : baseEmail);
+      var innerHtml = "";
+      if (curTab === "CONTACTS") {
+        innerHtml = renderFullDirectory(data.allClients);
+      } else {
+        var cards = "";
+        if (curTab === "ALL" || curTab === "PRIMARY") {
+          cards += contactCardHtml("PRIMARY CONTACT", "#FFCD11", "#FFCD11", prim, prim ? "" : basePhone, prim ? "" : baseEmail);
+        }
+        if (curTab === "ALL" || curTab === "SECONDARY") {
+          cards += contactCardHtml("SECONDARY CONTACT", "#0099B8", "#7DD3FC", sec, "", "");
+        }
+
+        var editorBox =
+          "<div id='v10-edit-box' style='display:" + (editOpen ? "block" : "none") + ";margin-top:8px;padding:10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:2px;'>" +
+          "  <div style='display:flex;flex-direction:column;gap:6px;'>" +
+          "    <div style='font-size:10px;font-weight:900;color:#0D1014;'>CLIENT & NOTES</div>" +
+          "    <input type='text' id='v10-ed-name' value='" + esc(cName) + "' placeholder='Client Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-notes' value='" + esc(notesStr) + "' placeholder='Notes / Address' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <div style='font-size:10px;font-weight:900;color:#0D1014;margin-top:4px;'>PRIMARY CONTACT</div>" +
+          "    <input type='text' id='v10-ed-p-name' value='" + esc(prim ? prim.name : "") + "' placeholder='Primary Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-p-role' value='" + esc(prim ? prim.role : "") + "' placeholder='Primary Role (e.g. Owner)' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-p-phone' value='" + esc(prim ? prim.phone : basePhone) + "' placeholder='Primary Phone' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-p-email' value='" + esc(prim ? prim.email : baseEmail) + "' placeholder='Primary Email' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <div style='font-size:10px;font-weight:900;color:#0D1014;margin-top:4px;'>SECONDARY CONTACT</div>" +
+          "    <input type='text' id='v10-ed-s-name' value='" + esc(sec ? sec.name : "") + "' placeholder='Secondary Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-s-role' value='" + esc(sec ? sec.role : "") + "' placeholder='Secondary Role (e.g. Manager)' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-s-phone' value='" + esc(sec ? sec.phone : "") + "' placeholder='Secondary Phone' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <input type='text' id='v10-ed-s-email' value='" + esc(sec ? sec.email : "") + "' placeholder='Secondary Email' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
+          "    <button type='button' id='v10-save-btn' style='padding:8px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;font-weight:900;font-size:11px;cursor:pointer;margin-top:4px;'>SAVE CLIENT & CONTACTS</button>" +
+          "  </div>" +
+          "</div>";
+
+        var editSec =
+          "<div style='margin-bottom:10px;'>" +
+          "  <button type='button' class='wchub-mini-btn' id='v10-edit-toggle'>" + (editOpen ? "CLOSE EDITOR" : "EDIT CLIENT & CONTACTS") + "</button>" +
+          editorBox +
+          "</div>";
+
+        var jobsSec =
+          "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + data.jobs.length + ")</div>" +
+          (data.jobs.length
+            ? data.jobs.map(function(j) {
+                return "<div class='wchub-ccard' style='margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
+                  "<span style='font-weight:800;font-size:12px;'>" + esc(j.title || j.name || "Job") + "</span>" +
+                  "<span class='wchub-ctier' style='color:#FFCD11;'>" + esc(String(j.status || "active").toUpperCase()) + "</span></div>";
+              }).join("")
+            : "<div style='padding:8px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:11px;color:#475569;'>No linked jobs.</div>");
+
+        innerHtml =
+          "<div class='wchub-org' style='margin-bottom:10px;'>" +
+          "  <div style='font-weight:900;font-size:14px;color:#0D1014;margin-bottom:2px;'>" + esc(cName) + "</div>" +
+          (notesStr ? "<div style='font-size:11px;color:#334155;'>" + esc(notesStr) + "</div>" : "") +
+          "</div>" +
+          cards + editSec + jobsSec;
       }
-      if (currentHubFilter === "ALL" || currentHubFilter === "SECONDARY") {
-        cardsHtml += renderContactCard("SECONDARY CONTACT", "#0099B8", "#7DD3FC", sec, "", "");
-      }
 
-      var editHtml =
-        "<div style='margin-bottom:10px;'>" +
-        "  <button type='button' class='wchub-mini-btn' id='v9-edit-toggle'>EDIT CLIENT & CONTACTS</button>" +
-        "  <div id='v9-edit-panel' style='display:none;margin-top:8px;padding:10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:2px;'>" +
-        "    <div style='display:flex;flex-direction:column;gap:6px;'>" +
-        "      <input type='text' id='v9-ed-name' value='" + escHtml(cName) + "' placeholder='Client Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-p-name' value='" + escHtml(prim ? prim.name : "") + "' placeholder='Primary Contact Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-p-phone' value='" + escHtml(prim ? prim.phone : basePhone) + "' placeholder='Primary Phone' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-p-email' value='" + escHtml(prim ? prim.email : baseEmail) + "' placeholder='Primary Email' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-s-name' value='" + escHtml(sec ? sec.name : "") + "' placeholder='Secondary Contact Name' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-s-phone' value='" + escHtml(sec ? sec.phone : "") + "' placeholder='Secondary Phone' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-s-email' value='" + escHtml(sec ? sec.email : "") + "' placeholder='Secondary Email' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <input type='text' id='v9-ed-notes' value='" + escHtml(notesStr) + "' placeholder='Notes / Site Address' style='padding:6px 8px;border:1px solid #94A3B8;font-size:12px;'>" +
-        "      <button type='button' id='v9-ed-save' style='padding:8px;background:#FFCD11;color:#0D1014;border:1px solid #0D1014;font-weight:900;font-size:11px;cursor:pointer;'>SAVE CHANGES</button>" +
-        "    </div>" +
-        "  </div>" +
-        "</div>";
+      body.innerHTML = topBar + innerHtml;
 
-      var jobsHtml =
-        "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + info.jobs.length + ")</div>" +
-        (info.jobs.length
-          ? info.jobs.map(function(j) {
-              return "<div class='wchub-ccard' style='margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
-                "<span style='font-weight:800;font-size:12px;'>" + escHtml(j.title || j.name || "Job") + "</span>" +
-                "<span class='wchub-ctier' style='color:#FFCD11;'>" + escHtml(String(j.status || "active").toUpperCase()) + "</span></div>";
-            }).join("")
-          : "<div style='padding:8px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:11px;color:#475569;'>No linked jobs.</div>");
-
-      body.innerHTML =
-        "<div class='wchub-org' style='margin-bottom:10px;'>" +
-        "  <div style='font-weight:900;font-size:14px;color:#0D1014;margin-bottom:4px;'>" + escHtml(cName) + "</div>" +
-        (notesStr ? "<div style='font-size:11px;color:#334155;'>" + escHtml(notesStr) + "</div>" : "") +
-        "</div>" +
-        tabsHtml + cardsHtml + editHtml + jobsHtml;
-
-      body.querySelectorAll("[data-ch-flt]").forEach(function(fltBtn) {
-        fltBtn.addEventListener("click", function() {
-          openClientHub(cName, fltBtn.getAttribute("data-ch-flt"));
+      body.querySelectorAll("[data-v10-tab]").forEach(function(tb) {
+        tb.addEventListener("click", function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          editOpen = false;
+          openHubModal(cName, tb.getAttribute("data-v10-tab"));
         });
       });
 
-      var tgl = body.querySelector("#v9-edit-toggle");
-      var pnl = body.querySelector("#v9-edit-panel");
-      if (tgl && pnl) {
-        tgl.addEventListener("click", function() {
-          pnl.style.display = pnl.style.display === "none" ? "block" : "none";
+      var tgl = body.querySelector("#v10-edit-toggle");
+      if (tgl) {
+        tgl.addEventListener("click", function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          editOpen = !editOpen;
+          openHubModal(cName, curTab);
         });
       }
 
-      var sav = body.querySelector("#v9-ed-save");
+      var sav = body.querySelector("#v10-save-btn");
       if (sav) {
-        sav.addEventListener("click", function() {
-          saveClientChanges(cName, {
-            name: (document.getElementById("v9-ed-name").value || cName).trim(),
-            primaryName: (document.getElementById("v9-ed-p-name").value || "").trim(),
-            primaryPhone: (document.getElementById("v9-ed-p-phone").value || "").trim(),
-            primaryEmail: (document.getElementById("v9-ed-p-email").value || "").trim(),
-            secondaryName: (document.getElementById("v9-ed-s-name").value || "").trim(),
-            secondaryPhone: (document.getElementById("v9-ed-s-phone").value || "").trim(),
-            secondaryEmail: (document.getElementById("v9-ed-s-email").value || "").trim(),
-            notes: (document.getElementById("v9-ed-notes").value || "").trim()
+        sav.addEventListener("click", function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var nextName = (document.getElementById("v10-ed-name").value || cName).trim();
+          saveClientAndContacts(cName, {
+            name: nextName,
+            notes: (document.getElementById("v10-ed-notes").value || "").trim(),
+            pName: (document.getElementById("v10-ed-p-name").value || "").trim(),
+            pRole: (document.getElementById("v10-ed-p-role").value || "").trim(),
+            pPhone: (document.getElementById("v10-ed-p-phone").value || "").trim(),
+            pEmail: (document.getElementById("v10-ed-p-email").value || "").trim(),
+            sName: (document.getElementById("v10-ed-s-name").value || "").trim(),
+            sRole: (document.getElementById("v10-ed-s-role").value || "").trim(),
+            sPhone: (document.getElementById("v10-ed-s-phone").value || "").trim(),
+            sEmail: (document.getElementById("v10-ed-s-email").value || "").trim()
           });
-          openClientHub(document.getElementById("v9-ed-name").value.trim() || cName, currentHubFilter);
+          editOpen = false;
+          openHubModal(nextName, curTab);
         });
       }
     }
@@ -6570,7 +6651,7 @@ setTimeout(function(){
     ov.style.display = "flex";
   }
 
-  function prepClientRowButtons() {
+  function prepClientButtons() {
     document.querySelectorAll("button, a").forEach(function(btn) {
       if (!btn || (btn.closest && (btn.closest("#wchub-overlay") || btn.closest("[id*='visionlink' i]")))) return;
       var act = btn.getAttribute("data-action") || "";
@@ -6582,7 +6663,7 @@ setTimeout(function(){
       if (act === "open-add-job-for-client") {
         btn.setAttribute("data-client-id", btn.getAttribute("data-id") || "");
         btn.removeAttribute("data-action");
-        btn.setAttribute("data-v9-hub", "1");
+        btn.setAttribute("data-v10-hub", "1");
         btn.textContent = "HUB";
         btn.style.display = "";
       }
@@ -6590,11 +6671,10 @@ setTimeout(function(){
   }
 
   document.addEventListener("click", function(ev) {
-    // Allow tel: and mailto: links to launch external dialer / email app directly
     var linkEl = ev.target && ev.target.closest ? ev.target.closest("a[href^='tel:'], a[href^='mailto:']") : null;
     if (linkEl) return;
 
-    var btn = ev.target && ev.target.closest ? ev.target.closest("[data-v9-hub='1']") : null;
+    var btn = ev.target && ev.target.closest ? ev.target.closest("[data-v10-hub='1']") : null;
     if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -6603,23 +6683,24 @@ setTimeout(function(){
     var row = btn.closest ? btn.closest(".ind-subcard, .card, .row, .item, li, tr, div") : null;
     var clientName = "";
     if (row) {
-      var firstLineEl = row.querySelector("div > div:first-child") || row;
-      var txt = (firstLineEl.innerText || firstLineEl.textContent || "").split("\n")[0].trim();
+      var firstEl = row.querySelector("div > div:first-child") || row;
+      var txt = (firstEl.innerText || firstEl.textContent || "").split("\n")[0].trim();
       if (txt && txt.toUpperCase() !== "HUB") clientName = txt;
     }
-    openClientHub(clientName, "ALL");
+    editOpen = false;
+    openHubModal(clientName, "ALL");
   }, true);
 
   function loop() {
-    syncShiftNotification(false);
-    prepClientRowButtons();
+    syncShiftNotif(false);
+    prepClientButtons();
   }
 
   setInterval(loop, 1000);
   document.addEventListener("click", function() {
     setTimeout(function() {
-      syncShiftNotification(true);
-      prepClientRowButtons();
+      syncShiftNotif(true);
+      prepClientButtons();
     }, 80);
   }, true);
 
