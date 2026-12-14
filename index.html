@@ -6804,10 +6804,11 @@ setTimeout(function(){
 </script>
 
 
-<script id="waynmar-archived-cycles-v14">
+
+<script id="waynmar-archived-cycles-v15">
 (function() {
-  if (window.__waynmarArchivedCyclesV14) return;
-  window.__waynmarArchivedCyclesV14 = true;
+  if (window.__waynmarArchivedCyclesV15) return;
+  window.__waynmarArchivedCyclesV15 = true;
 
   function esc(s) {
     return String(s || "").replace(/[&<>"']/g, function(m) {
@@ -6815,177 +6816,176 @@ setTimeout(function(){
     });
   }
 
-  function getStateObj() {
-    if (typeof state !== "undefined" && state && typeof state === "object") return state;
-    if (window.appState && typeof window.appState === "object") return window.appState;
+  function findClosedCyclesArray() {
+    if (typeof state !== "undefined" && state && Array.isArray(state.closedPayCycles) && state.closedPayCycles.length) {
+      return { arr: state.closedPayCycles, st: state };
+    }
+    if (window.appState && Array.isArray(window.appState.closedPayCycles) && window.appState.closedPayCycles.length) {
+      return { arr: window.appState.closedPayCycles, st: window.appState };
+    }
     for (var i = 0; i < localStorage.length; i++) {
       try {
         var raw = localStorage.getItem(localStorage.key(i));
         if (raw && raw[0] === "{") {
           var parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.closedPayCycles)) return parsed;
+          if (parsed && Array.isArray(parsed.closedPayCycles) && parsed.closedPayCycles.length) {
+            return { arr: parsed.closedPayCycles, st: parsed };
+          }
         }
       } catch (e) {}
     }
-    return {};
+    return { arr: [], st: {} };
   }
 
-  function getClosedCycles() {
-    var st = getStateObj();
-    if (Array.isArray(st.closedPayCycles) && st.closedPayCycles.length) return st.closedPayCycles;
-    return [];
-  }
-
-  function ensureCycleModal() {
-    var modal = document.getElementById("waynmar-cycle-detail-modal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "waynmar-cycle-detail-modal";
-      modal.style.cssText =
-        "position:fixed;inset:0;background:rgba(13,16,20,0.88);z-index:2147483646;" +
+  function ensureCycleOverlay() {
+    var ov = document.getElementById("wcy-v15-overlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "wcy-v15-overlay";
+      ov.style.cssText =
+        "position:fixed;inset:0;background:rgba(13,16,20,0.88);z-index:2147483647;" +
         "display:none;align-items:center;justify-content:center;padding:12px;";
-      modal.innerHTML =
+      ov.innerHTML =
         "<div style='width:100%;max-width:540px;max-height:88vh;display:flex;flex-direction:column;background:#FFFFFF;border:2px solid #0D1014;border-radius:2px;overflow:hidden;'>" +
         "  <div style='display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0D1014;color:#FFCD11;font-weight:900;font-size:12px;'>" +
-        "    <span id='wcy-modal-title'>ARCHIVED PAY CYCLE</span>" +
-        "    <button type='button' id='wcy-modal-close' style='background:transparent;border:1px solid #475569;color:#FFF;padding:2px 8px;border-radius:2px;font-weight:800;cursor:pointer;'>X</button>" +
+        "    <span id='wcy-v15-title'>ARCHIVED PAY CYCLE</span>" +
+        "    <button type='button' id='wcy-v15-close' style='background:transparent;border:1px solid #475569;color:#FFF;padding:2px 8px;border-radius:2px;font-weight:800;cursor:pointer;'>X</button>" +
         "  </div>" +
-        "  <div id='wcy-modal-body' style='padding:12px;overflow-y:auto;font-size:12px;color:#0F172A;'></div>" +
+        "  <div id='wcy-v15-body' style='padding:12px;overflow-y:auto;font-size:12px;color:#0F172A;'></div>" +
         "</div>";
-      document.body.appendChild(modal);
+      document.body.appendChild(ov);
 
-      document.getElementById("wcy-modal-close").addEventListener("click", function(e) {
+      document.getElementById("wcy-v15-close").addEventListener("click", function(e) {
         e.preventDefault();
         e.stopPropagation();
-        modal.style.display = "none";
+        ov.style.display = "none";
       });
-      modal.addEventListener("click", function(e) {
-        if (e.target === modal) modal.style.display = "none";
+      ov.addEventListener("click", function(e) {
+        if (e.target === ov) ov.style.display = "none";
       });
     }
-    return modal;
+    return ov;
   }
 
-  function openCycleModal(rec) {
-    if (!rec) return;
-    var modal = ensureCycleModal();
-    var titleEl = document.getElementById("wcy-modal-title");
-    var bodyEl = document.getElementById("wcy-modal-body");
-    var cNum = rec.cycleNumber !== undefined ? rec.cycleNumber : "";
-    var sDate = rec.startDate || "";
-    var eDate = rec.endDate || "";
-    var closedStr = rec.closedAt ? String(rec.closedAt).slice(0, 19).replace("T", " ") : "";
+  function showClosedCycle(cycleNum, fallbackText) {
+    var found = findClosedCyclesArray();
+    var arr = found.arr;
+    var st = found.st || {};
+    var rec = null;
+
+    if (cycleNum) {
+      rec = arr.find(function(x) { return String(x.cycleNumber) === String(cycleNum); });
+    }
+    if (!rec && arr.length) rec = arr[0];
+
+    var ov = ensureCycleOverlay();
+    var titleEl = document.getElementById("wcy-v15-title");
+    var bodyEl = document.getElementById("wcy-v15-body");
+
+    var cNum = rec && rec.cycleNumber !== undefined ? rec.cycleNumber : (cycleNum || "1");
+    var sDate = rec && rec.startDate ? rec.startDate : "";
+    var eDate = rec && rec.endDate ? rec.endDate : "";
+    var closedAt = rec && rec.closedAt ? String(rec.closedAt).slice(0, 19).replace("T", " ") : "";
 
     if (titleEl) {
-      titleEl.textContent = "CYCLE #" + cNum + " (" + sDate + " → " + eDate + ")";
+      titleEl.textContent = "ARCHIVED CYCLE #" + cNum + (sDate && eDate ? " (" + sDate + " → " + eDate + ")" : "");
     }
 
-    var st = getStateObj();
-    var rowsHtml = "";
-
-    if (Array.isArray(rec.employees) && rec.employees.length) {
-      rowsHtml = rec.employees.map(function(emp) {
+    var empRows = "";
+    if (rec && Array.isArray(rec.employees) && rec.employees.length) {
+      empRows = rec.employees.map(function(emp) {
         var nm = emp.name || emp.userName || "Employee";
         var hrs = emp.netHours !== undefined ? Number(emp.netHours).toFixed(2) + "h" :
-                  (emp.totalHours !== undefined ? Number(emp.totalHours).toFixed(2) + "h" :
-                  (emp.hours !== undefined ? Number(emp.hours).toFixed(2) + "h" : "0.00h"));
-        var pay = emp.grossPay !== undefined ? "$" + Number(emp.grossPay).toFixed(2) :
-                  (emp.pay !== undefined ? "$" + Number(emp.pay).toFixed(2) : "");
+                  (emp.totalHours !== undefined ? Number(emp.totalHours).toFixed(2) + "h" : "0.00h");
+        var pay = emp.grossPay !== undefined ? "$" + Number(emp.grossPay).toFixed(2) : "";
         return "<div style='padding:8px 10px;background:#161C24;color:#FFF;border-left:3px solid #FFCD11;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
           "  <div><div style='font-weight:800;font-size:12px;'>" + esc(nm) + "</div>" +
-          (emp.role || emp.employmentType ? "<div style='font-size:10px;color:#94A3B8;'>" + esc(emp.employmentType || emp.role) + "</div>" : "") +
-          "</div>" +
+          (emp.employmentType ? "<div style='font-size:10px;color:#94A3B8;'>" + esc(emp.employmentType) + "</div>" : "") +
+          "  </div>" +
           "  <div style='text-align:right;'><div style='font-weight:800;color:#FFCD11;'>" + esc(hrs) + "</div>" +
           (pay ? "<div style='font-size:11px;color:#E2E8F0;'>" + esc(pay) + "</div>" : "") +
-          "</div></div>";
+          "  </div></div>";
       }).join("");
     } else if (Array.isArray(st.users) && st.users.length) {
-      rowsHtml = st.users.map(function(u) {
-        var nm = u.name || "Employee";
-        var typ = u.employmentType || u.payPlan || "";
+      empRows = st.users.map(function(u) {
         return "<div style='padding:8px 10px;background:#161C24;color:#FFF;border-left:3px solid #FFCD11;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
-          "  <div><div style='font-weight:800;font-size:12px;'>" + esc(nm) + "</div>" +
-          (typ ? "<div style='font-size:10px;color:#94A3B8;'>" + esc(typ.toUpperCase()) + "</div>" : "") +
-          "</div>" +
-          "  <div style='font-size:11px;color:#CBD5E1;'>Archived Cycle #" + esc(cNum) + "</div>" +
-          "</div>";
+          "  <div><div style='font-weight:800;font-size:12px;'>" + esc(u.name || "Employee") + "</div>" +
+          "  <div style='font-size:10px;color:#94A3B8;'>" + esc((u.employmentType || u.payPlan || "").toUpperCase()) + "</div></div>" +
+          "  <div style='font-size:11px;color:#CBD5E1;'>Cycle #" + esc(cNum) + "</div></div>";
       }).join("");
     }
 
-    var logs = Array.isArray(rec.shiftLogs) ? rec.shiftLogs : (Array.isArray(rec.shifts) ? rec.shifts : []);
+    var logs = rec && Array.isArray(rec.shiftLogs) ? rec.shiftLogs : (rec && Array.isArray(rec.shifts) ? rec.shifts : []);
     var logsHtml = "";
     if (logs.length) {
-      logsHtml = "<div style='font-weight:900;font-size:11px;margin:10px 0 6px;color:#0D1014;'>SHIFTS IN CYCLE (" + logs.length + ")</div>" +
+      logsHtml = "<div style='font-weight:900;font-size:11px;margin:10px 0 6px;color:#0D1014;'>SHIFT LOGS (" + logs.length + ")</div>" +
         logs.map(function(l) {
-          var who = l.userName || l.name || "";
-          var dt = l.date || "";
-          var jt = l.jobTitle || l.jobName || "";
-          var hrs = l.netHours !== undefined ? Number(l.netHours).toFixed(2) + "h" : "";
           return "<div style='padding:6px 8px;background:#F8FAFC;border:1px solid #CBD5E1;margin-bottom:4px;display:flex;justify-content:space-between;'>" +
-            "<span><strong>" + esc(dt) + "</strong> " + esc(who) + (jt ? " • " + esc(jt) : "") + "</span>" +
-            "<span style='font-weight:800;'>" + esc(hrs) + "</span></div>";
+            "<span><strong>" + esc(l.date || "") + "</strong> " + esc(l.userName || l.name || "") + (l.jobTitle ? " • " + esc(l.jobTitle) : "") + "</span>" +
+            "<span style='font-weight:800;'>" + esc(l.netHours !== undefined ? Number(l.netHours).toFixed(2) + "h" : "") + "</span></div>";
         }).join("");
     }
+
+    var rawSnapshot = rec || { cycleNumber: cNum, summary: fallbackText || "" };
 
     if (bodyEl) {
       bodyEl.innerHTML =
         "<div style='padding:8px 10px;background:#F1F5F9;border:1px solid #CBD5E1;margin-bottom:10px;'>" +
-        "  <div><strong>Period:</strong> " + esc(sDate) + " → " + esc(eDate) + "</div>" +
-        (closedStr ? "<div><strong>Closed:</strong> " + esc(closedStr) + "</div>" : "") +
+        (sDate || eDate ? "  <div><strong>Fortnight Period:</strong> " + esc(sDate) + " → " + esc(eDate) + "</div>" : "") +
+        (closedAt ? "  <div><strong>Closed Date:</strong> " + esc(closedAt) + "</div>" : "") +
+        (fallbackText ? "  <div style='margin-top:4px;color:#334155;'>" + esc(fallbackText) + "</div>" : "") +
         "</div>" +
-        (rowsHtml || "<div style='padding:8px;background:#F8FAFC;border:1px solid #CBD5E1;'>Cycle #" + esc(cNum) + " (" + esc(sDate) + " → " + esc(eDate) + ")</div>") +
+        empRows +
         logsHtml +
-        "<details style='margin-top:10px;'><summary style='cursor:pointer;font-weight:800;font-size:11px;color:#475569;'>Raw Cycle Record</summary>" +
-        "<pre style='margin-top:6px;padding:8px;background:#0D1014;color:#E2E8F0;font-size:10px;overflow:auto;max-height:180px;'>" + esc(JSON.stringify(rec, null, 2)) + "</pre></details>";
+        "<details style='margin-top:10px;'><summary style='cursor:pointer;font-weight:800;font-size:11px;color:#475569;'>Stored Cycle Data</summary>" +
+        "<pre style='margin-top:6px;padding:8px;background:#0D1014;color:#E2E8F0;font-size:10px;overflow:auto;max-height:180px;'>" + esc(JSON.stringify(rawSnapshot, null, 2)) + "</pre></details>";
     }
 
-    modal.style.display = "flex";
+    ov.style.display = "flex";
   }
 
-  function bindArchivedCycleRows() {
-    var cycles = getClosedCycles();
-    if (!cycles.length) return;
-
+  function markArchivedCards() {
     document.querySelectorAll("div, section, li, button, a").forEach(function(el) {
-      if (!el || (el.closest && el.closest("#waynmar-cycle-detail-modal"))) return;
-      if (el.children.length > 5) return;
+      if (!el || (el.closest && el.closest("#wcy-v15-overlay"))) return;
+      if (el.children.length > 4) return;
       var txt = (el.innerText || el.textContent || "").trim();
-      if (!txt || txt.length > 220) return;
+      if (!txt || txt.length > 200) return;
       var m = txt.match(/Cycle\s*#\s*(\d+)/i);
       if (m && /Closed/i.test(txt)) {
         el.style.cursor = "pointer";
-        el.setAttribute("data-v14-cycle", m[1]);
-        if (!el.dataset.v14RowBound) {
-          el.dataset.v14RowBound = "1";
-          el.addEventListener("click", function(ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-            var num = el.getAttribute("data-v14-cycle");
-            var list = getClosedCycles();
-            var found = list.find(function(c) { return String(c.cycleNumber) === String(num); }) || list[0];
-            openCycleModal(found);
-          }, true);
-        }
+        el.setAttribute("data-v15-cycle-num", m[1]);
       }
     });
   }
 
   document.addEventListener("click", function(ev) {
-    var targetRow = ev.target && ev.target.closest ? ev.target.closest("[data-v14-cycle]") : null;
-    if (!targetRow) return;
+    var target = ev.target && ev.target.closest ? ev.target.closest("[data-v15-cycle-num]") : null;
+    if (!target) {
+      // Fallback text check inside archived fortnights section
+      var rawTarget = ev.target && ev.target.closest ? ev.target.closest("div, button, a, li") : null;
+      if (rawTarget) {
+        var rTxt = (rawTarget.innerText || rawTarget.textContent || "").trim();
+        var rm = rTxt.match(/Cycle\s*#\s*(\d+)/i);
+        if (rm && /Closed/i.test(rTxt) && rTxt.length < 200) {
+          target = rawTarget;
+          target.setAttribute("data-v15-cycle-num", rm[1]);
+        }
+      }
+    }
+    if (!target) return;
+
     ev.preventDefault();
     ev.stopPropagation();
     if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-    var num = targetRow.getAttribute("data-v14-cycle");
-    var list = getClosedCycles();
-    var found = list.find(function(c) { return String(c.cycleNumber) === String(num); }) || list[0];
-    openCycleModal(found);
+
+    var cNum = target.getAttribute("data-v15-cycle-num") || "";
+    var txt = (target.innerText || target.textContent || "").trim();
+    showClosedCycle(cNum, txt);
   }, true);
 
-  setInterval(bindArchivedCycleRows, 1000);
-  if (document.readyState !== "loading") bindArchivedCycleRows();
-  else document.addEventListener("DOMContentLoaded", bindArchivedCycleRows);
+  setInterval(markArchivedCards, 800);
+  if (document.readyState !== "loading") markArchivedCards();
+  else document.addEventListener("DOMContentLoaded", markArchivedCards);
 })();
 </script>
 </body>
