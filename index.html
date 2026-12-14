@@ -9517,5 +9517,82 @@ setTimeout(function(){
 })();
 </script>
 
+
+<script id="waynmar-clock-filters-js">
+(function() {
+  /* WAYNMAR_CLOCK_ASSETS_AND_ACTIVE_JOBS_V1 */
+  if (window.__waynmarClockFiltersV1) return;
+  window.__waynmarClockFiltersV1 = true;
+
+  function isNonClockableText(txt) {
+    if (!txt) return false;
+    return /non[\s_-]*clockable|no[\s_-]*clock|not[\s_-]*clockable|clockable\s*:\s*(false|no|0)|disabled\s*for\s*clock/i.test(txt);
+  }
+
+  function isInactiveJobText(txt) {
+    if (!txt) return false;
+    return /(waiting|completed|complete|done|closed|finished|archived)/i.test(txt);
+  }
+
+  function isClockOnActive() {
+    var activeTab = document.querySelector(".tab-btn.active, [data-tab].active, .nav-btn.active, [aria-selected='true']");
+    var tabTxt = activeTab ? (activeTab.innerText || activeTab.textContent || "") : "";
+    if (/clock/i.test(tabTxt)) return true;
+    var clockPanel = document.getElementById("clockTab") || document.getElementById("tab-clock") || document.querySelector("[data-tab-panel='clock']");
+    if (clockPanel && clockPanel.offsetParent !== null) return true;
+    return false;
+  }
+
+  function filterClockControls() {
+    if (!isClockOnActive()) return;
+
+    var selects = document.querySelectorAll("select");
+    selects.forEach(function(sel) {
+      var ctx = ((sel.id || "") + " " + (sel.name || "") + " " + (sel.closest("[id],[class]") ? sel.closest("[id],[class]").className : "")).toLowerCase();
+      if (!/asset|machine|fleet|unit|vehicle|plant|job|work/i.test(ctx)) return;
+
+      Array.prototype.forEach.call(sel.options || [], function(opt) {
+        var oTxt = (opt.textContent || opt.innerText || "") + " " + (opt.value || "");
+        var attrNonClock = opt.getAttribute("data-clockable") === "false" || opt.getAttribute("data-non-clockable") === "true";
+        var statusAttr = (opt.getAttribute("data-status") || "").toLowerCase();
+        var hideOpt = attrNonClock || isNonClockableText(oTxt) ||
+          (/job|work/i.test(ctx) && (statusAttr === "waiting" || statusAttr === "completed" || statusAttr === "done" || isInactiveJobText(oTxt)));
+        if (hideOpt && !opt.selected) {
+          opt.hidden = true;
+          opt.disabled = true;
+          opt.style.display = "none";
+        } else if (!hideOpt) {
+          opt.hidden = false;
+          opt.disabled = false;
+          opt.style.display = "";
+        }
+      });
+    });
+
+    var containers = document.querySelectorAll("#clockTab, #tab-clock, [id*='clock' i], [class*='clock' i]");
+    containers.forEach(function(box) {
+      if (box.id === "waynmar-cycle-modal") return;
+      var items = box.querySelectorAll("option, li, tr, .job-item, .asset-item, .card, .list-item, div[data-job-id], div[data-asset-id]");
+      items.forEach(function(el) {
+        if (el.querySelector && el.querySelector("select, input, button.primary")) return;
+        var txt = (el.innerText || el.textContent || "").trim();
+        if (!txt || txt.length > 260) return;
+        var st = (el.getAttribute("data-status") || "").toLowerCase();
+        var nonClockAttr = el.getAttribute("data-clockable") === "false" || el.getAttribute("data-non-clockable") === "true";
+        if (nonClockAttr || isNonClockableText(txt) || st === "waiting" || st === "completed" || isInactiveJobText(txt)) {
+          el.style.display = "none";
+        }
+      });
+    });
+  }
+
+  setInterval(filterClockControls, 350);
+  document.addEventListener("change", function() { setTimeout(filterClockControls, 50); }, true);
+  document.addEventListener("click", function() { setTimeout(filterClockControls, 80); }, true);
+  if (document.readyState !== "loading") filterClockControls();
+  else document.addEventListener("DOMContentLoaded", filterClockControls);
+})();
+</script>
+
 </body>
 </html>
