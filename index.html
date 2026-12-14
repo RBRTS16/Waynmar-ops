@@ -1435,7 +1435,7 @@
         if (job && mach) msg = 'Clocked onto Job: ' + job.title + ' in ' + mach.fleetNo;
         else if (job) msg = 'Clocked onto Job: ' + job.title + ' (No Vehicle)';
         else if (mach) msg = 'Clocked onto Payroll in ' + mach.fleetNo;
-        toast(msg);
+        toast(msg); if (typeof window.waynmarFireClockNotif === 'function') window.waynmarFireClockNotif(msg);
         renderCurrentTab();
       }
 
@@ -6181,13 +6181,39 @@ setTimeout(function(){
 </script>
 
 
-<script id="waynmar-native-client-hub-bridge">
-(function() {
-  if (window.__waynmarNativeClientHubBridge) return;
-  window.__waynmarNativeClientHubBridge = true;
 
-  var oldStub = document.getElementById("waynmar-client-hub-overlay");
-  if (oldStub) oldStub.remove();
+<script id="waynmar-wchub-real-and-notif">
+(function() {
+  if (window.__waynmarWchubRealAndNotif) return;
+  window.__waynmarWchubRealAndNotif = true;
+
+  window.waynmarFireClockNotif = function(msg) {
+    if (!msg) return;
+    try {
+      var cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.LocalNotifications && typeof cap.Plugins.LocalNotifications.schedule === "function") {
+        cap.Plugins.LocalNotifications.schedule({
+          notifications: [{
+            title: "Waynmar Ops",
+            body: String(msg),
+            id: Math.floor(Date.now() % 2147483647),
+            schedule: { at: new Date(Date.now() + 200) }
+          }]
+        }).catch(function() {});
+      }
+    } catch (e) {}
+    try {
+      if ("Notification" in window) {
+        if (Notification.permission === "granted") {
+          new Notification("Waynmar Ops", { body: String(msg) });
+        } else if (Notification.permission !== "denied") {
+          Notification.requestPermission().then(function(perm) {
+            if (perm === "granted") new Notification("Waynmar Ops", { body: String(msg) });
+          }).catch(function() {});
+        }
+      }
+    } catch (e) {}
+  };
 
   function getClientName(btn) {
     var row = btn && btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
@@ -6203,87 +6229,53 @@ setTimeout(function(){
     return "";
   }
 
-  function findClientId(clientName) {
-    if (!clientName) return "";
-    var target = clientName.toLowerCase();
-    var pools = [window.appState, window.state];
-    for (var i = 0; i < localStorage.length; i++) {
-      try {
-        var raw = localStorage.getItem(localStorage.key(i));
-        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
-      } catch (e) {}
-    }
-    for (var p = 0; p < pools.length; p++) {
-      var obj = pools[p];
-      if (!obj || typeof obj !== "object") continue;
-      var lists = [obj.clients, obj.customers, obj.contacts];
-      for (var l = 0; l < lists.length; l++) {
-        if (!Array.isArray(lists[l])) continue;
-        for (var k = 0; k < lists[l].length; k++) {
-          var c = lists[l][k];
-          if (!c || typeof c !== "object") continue;
-          var nm = String(c.name || c.company || c.title || c.clientName || "").trim().toLowerCase();
-          if (nm === target || (target.length > 3 && nm.indexOf(target) !== -1)) {
-            return c.id || c.clientId || c._id || "";
-          }
-        }
+  function openWchubForClient(clientName) {
+    var overlay = document.getElementById("wchub-overlay");
+    if (!overlay) return false;
+
+    // Populate any client name element or input inside #wchub-overlay if present
+    if (clientName) {
+      var low = clientName.toLowerCase();
+      var titleEl = overlay.querySelector("#wchub-title, .wchub-title, .wchub-hdr span, .wchub-hdr div");
+      if (titleEl && !/VISIONLINK/i.test(titleEl.textContent || "")) {
+        titleEl.textContent = clientName;
       }
-    }
-    return "";
-  }
-
-  function triggerNativeHub(btn) {
-    var name = getClientName(btn);
-    var cid = (btn && (btn.getAttribute("data-id") || btn.getAttribute("data-client-id"))) || findClientId(name);
-
-    // 1. Try invoking any existing hub function on window if exposed
-    var fnCandidates = ["openClientHub", "openJobHub", "openHub", "showClientHub", "showJobHub", "viewHub"];
-    for (var i = 0; i < fnCandidates.length; i++) {
-      var fn = window[fnCandidates[i]];
-      if (typeof fn === "function") {
-        try {
-          fn(cid || name, name);
-          return true;
-        } catch (e) {}
+      var searchInp = overlay.querySelector("input[type='search'], input[placeholder*='search' i], input[placeholder*='client' i]");
+      if (searchInp) {
+        searchInp.value = clientName;
+        searchInp.dispatchEvent(new Event("input", { bubbles: true }));
+        searchInp.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      var matchItem = Array.prototype.find.call(overlay.querySelectorAll("button, a, li, tr, .wchub-org, .wchub-ccard, div"), function(el) {
+        var t = (el.innerText || el.textContent || "").toLowerCase();
+        return t.indexOf(low) !== -1 && t.length < 240 && el.children.length < 6;
+      });
+      if (matchItem && typeof matchItem.click === "function" && matchItem.tagName === "BUTTON") {
+        matchItem.click();
       }
     }
 
-    // 2. Try clicking a hidden/existing native hub button or dispatching its data-action
-    var nativeHubBtn = document.querySelector("[data-action='open-client-hub'], [data-action='open-job-hub'], [data-action='open-hub'], [data-action*='client-hub' i], [data-action*='hub' i]:not([data-waynmar-client-hub-btn])");
-    if (nativeHubBtn && nativeHubBtn !== btn) {
-      if (cid) nativeHubBtn.setAttribute("data-id", cid);
-      if (name) nativeHubBtn.setAttribute("data-client", name);
-      nativeHubBtn.click();
-      return true;
-    }
-
-    // 3. Fallback: click the first JOB HUB button on the page so the existing hub view opens
-    var anyJobHub = Array.prototype.find.call(document.querySelectorAll("button, a"), function(el) {
-      return /\bJOB HUB\b/i.test(el.innerText || el.textContent || "");
-    });
-    if (anyJobHub) {
-      anyJobHub.click();
-      return true;
-    }
-    return false;
+    overlay.style.display = "flex";
+    return true;
   }
 
   function syncClientRowButtons() {
     document.querySelectorAll("button, a").forEach(function(btn) {
-      if (!btn || (btn.closest && btn.closest("[id*='hub' i], [class*='hub' i]"))) return;
+      if (!btn || (btn.closest && (btn.closest("#wchub-overlay") || btn.closest("[id*='visionlink' i]") || btn.closest("[class*='visionlink' i]")))) return;
       var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
       if (!row) return;
       var rTxt = (row.innerText || row.textContent || "").trim();
       if (!rTxt || rTxt.length > 260) return;
-      if (/DELETE JOB|JOB HUB|TO WAITING|COMPLETED|ON SITE/i.test(rTxt)) return;
+      if (/DELETE JOB|JOB HUB|TO WAITING|COMPLETED|ON SITE|VISIONLINK/i.test(rTxt)) return;
       var lbl = (btn.innerText || btn.textContent || "").trim().toUpperCase();
       var hasClientSignal = /\bclient\b/i.test(rTxt) || /primary:/i.test(rTxt) || /\+?\d[\d\s()-]{6,}/.test(rTxt);
       if (!hasClientSignal) return;
 
       if (lbl === "EDIT" || lbl === "DEL" || lbl === "DELETE") {
         btn.style.display = "none";
-      } else if (lbl === "+ JOB" || lbl === "HUB" || btn.dataset.waynmarClientHubBtn === "1") {
-        btn.dataset.waynmarClientHubBtn = "1";
+      } else if (lbl === "+ JOB" || lbl === "HUB" || btn.dataset.waynmarWchubBtn === "1") {
+        btn.dataset.waynmarWchubBtn = "1";
+        btn.removeAttribute("onclick");
         btn.textContent = "HUB";
         btn.style.display = "";
       }
@@ -6291,12 +6283,12 @@ setTimeout(function(){
   }
 
   document.addEventListener("click", function(ev) {
-    var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-waynmar-client-hub-btn='1'], a[data-waynmar-client-hub-btn='1']") : null;
+    var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-waynmar-wchub-btn='1'], a[data-waynmar-wchub-btn='1']") : null;
     if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-    triggerNativeHub(btn);
+    openWchubForClient(getClientName(btn));
   }, true);
 
   setInterval(syncClientRowButtons, 300);
