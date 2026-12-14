@@ -6115,8 +6115,16 @@ setTimeout(function(){
       var label = (btn.innerText || btn.textContent || "").trim().toUpperCase();
       var row = btn.closest ? btn.closest(".card, .row, .item, li, tr, div") : null;
       var rowTxt = row ? (row.innerText || row.textContent || "") : "";
-      var isClientCard = /primary:/i.test(rowTxt) && /\bhub\b/i.test(rowTxt);
-      if (isClientCard && (label === "EDIT" || label === "DEL" || label === "DELETE" || /^\+\s*JOB$/i.test(label))) {
+      var hasHubInRow = /\bhub\b/i.test(rowTxt);
+      var looksLikeClientListRow = /\bclient\b/i.test(rowTxt) || /primary:/i.test(rowTxt);
+      if (!looksLikeClientListRow) return;
+
+      if (label === "EDIT" || label === "DEL" || label === "DELETE") {
+        btn.style.display = "none";
+      } else if (/^\+\s*JOB$/i.test(label) && !hasHubInRow) {
+        btn.textContent = "HUB";
+        btn.style.display = "";
+      } else if (/^\+\s*JOB$/i.test(label) && hasHubInRow) {
         btn.style.display = "none";
       }
     });
