@@ -7805,5 +7805,75 @@ setTimeout(function(){
   else setTimeout(mountOrUpdateHubBox, 150);
 })();
 </script>
+
+<script id="waynmar-login-download-apk">
+(function() {
+  if (window.__waynmarLoginDownloadApk) return;
+  window.__waynmarLoginDownloadApk = true;
+
+  var APK_URL = './waynmar-ops.apk';
+
+  function isLoginVisible() {
+    var txt = (document.body && (document.body.innerText || document.body.textContent)) || "";
+    var hasPinPrompt = /ENTER\s*(YOUR\s*)?PIN|SIGN\s*IN|LOGIN/i.test(txt);
+    var hasPinInputs = document.querySelectorAll('input[type="password"], input[inputmode="numeric"]').length > 0;
+    var hasMainTabs = Array.from(document.querySelectorAll("button, a, div")).some(function(el) {
+      var t = (el.innerText || el.textContent || "").trim().toUpperCase();
+      return t === "OPS/DEV" || t === "FLEET" || t === "CLOCK";
+    });
+    return (hasPinPrompt || hasPinInputs) && !hasMainTabs;
+  }
+
+  function findLoginAnchor() {
+    var candidates = Array.from(document.querySelectorAll("button, input[type='submit']"));
+    for (var i = 0; i < candidates.length; i++) {
+      var el = candidates[i];
+      var t = (el.innerText || el.value || el.textContent || "").trim().toUpperCase();
+      if (/^(LOGIN|LOG IN|SIGN IN|UNLOCK|ENTER|SUBMIT)$/.test(t) && el.offsetParent !== null) {
+        return el;
+      }
+    }
+    var pin = document.querySelector('input[type="password"], input[inputmode="numeric"]');
+    if (pin && pin.offsetParent !== null) return pin;
+    return null;
+  }
+
+  function syncLoginApkButton() {
+    var existing = document.getElementById("wcy-login-download-apk-btn");
+    if (!isLoginVisible()) {
+      if (existing) existing.style.display = "none";
+      return;
+    }
+
+    var anchor = findLoginAnchor();
+    if (!anchor || !anchor.parentElement) {
+      if (existing) existing.style.display = "none";
+      return;
+    }
+
+    if (!existing) {
+      existing = document.createElement("a");
+      existing.id = "wcy-login-download-apk-btn";
+      existing.href = APK_URL;
+      existing.setAttribute("download", "waynmar-ops.apk");
+      existing.textContent = "DOWNLOAD APK";
+      existing.style.cssText =
+        "display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;" +
+        "margin-top:10px;padding:10px 14px;background:#0D1014;color:#FFCD11;" +
+        "border:1px solid #FFCD11;border-radius:2px;font-weight:900;font-size:12px;" +
+        "letter-spacing:0.6px;cursor:pointer;";
+    }
+
+    existing.style.display = "block";
+    if (existing.previousElementSibling !== anchor) {
+      anchor.parentElement.insertBefore(existing, anchor.nextSibling);
+    }
+  }
+
+  setInterval(syncLoginApkButton, 400);
+  if (document.readyState !== "loading") syncLoginApkButton();
+  else document.addEventListener("DOMContentLoaded", syncLoginApkButton);
+})();
+</script>
 </body>
 </html>
