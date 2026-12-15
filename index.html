@@ -6812,9 +6812,7 @@ setTimeout(function(){
       var actWrap = document.createElement("div");
       actWrap.className = "wch-actions";
       actWrap.style.cssText = "display:flex;gap:4px;align-items:center;flex-wrap:wrap;";
-      actWrap.innerHTML = "<button type=\"button\" class=\"wch-btn wch-teal\" data-wch-act=\"hub\" data-cid=\"" + esc(client.id) + "\">HUB</button>" +
-        "<button type=\"button\" class=\"wch-btn wch-gold\" data-wch-act=\"edit-client\" data-cid=\"" + esc(client.id) + "\">EDIT</button>" +
-        "<button type=\"button\" class=\"wch-btn wch-red\" data-wch-act=\"delete-client\" data-cid=\"" + esc(client.id) + "\">DEL</button>";
+      actWrap.innerHTML = "<button type=\"button\" class=\"wch-btn wch-teal\" data-wch-act=\"hub\" data-cid=\"" + esc(client.id) + "\">HUB</button>";
       if (jobBtn && jobBtn.parentElement === row) {
         row.insertBefore(actWrap, jobBtn);
       } else {
