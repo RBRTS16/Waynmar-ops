@@ -2088,7 +2088,8 @@
               '<select id="ed-mc-unit" class="ind-input" style="width:100%;padding:9px;"><option value="hrs"' + ((m.unitType || 'hrs') === 'hrs' ? ' selected' : '') + '>hrs</option><option value="kms"' + (m.unitType === 'kms' ? ' selected' : '') + '>kms</option></select></div>' +
             '</div>' +
             '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:6px;border-left:4px solid #DC2626;">' +
-              '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#991B1B;"><input id="ed-mc-urgent" type="checkbox"' + (m.urgentRepair ? ' checked' : '') + ' /> Urgent / Repair Work Needed</label>' +
+              ''<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;margin-bottom:4px;"><input id="ed-mc-non-clockable" type="checkbox"' + (m.nonClockable ? ' checked' : '') + ' /> Non-Clockable Asset (exclude from Clock-On)</label>' +
+              <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:#991B1B;"><input id="ed-mc-urgent" type="checkbox"' + (m.urgentRepair ? ' checked' : '') + ' /> Urgent / Repair Work Needed</label>' +
               '<input id="ed-mc-urgent-note" type="text" value="' + esc(m.urgentJobNote || '') + '" placeholder="Urgent repair / to-do job listed on machine..." class="ind-input" style="padding:8px;font-size:13px;" />' +
             '</div>' +
             '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
