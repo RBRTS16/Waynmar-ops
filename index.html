@@ -269,7 +269,7 @@
 
           <div style="margin-top:14px;padding-top:12px;border-top:1.5px solid #CBD5E1;display:flex;gap:8px;">
             <button type="button" data-action="open-new-operator" class="ind-btn" style="flex:1;padding:11px;font-size:12px;background:#FFCD11;color:#0D1014;">+ CREATE ACCOUNT</button>
-            <button type="button" data-action="open-sync-qr" class="ind-btn" style="padding:11px 14px;font-size:12px;background:#0099B8;color:#FFFFFF;">SYNC QR</button>
+            <button type="button" data-action="open-sync-qr" class="ind-btn" style="padding:11px 14px;font-size:12px;background:#0099B8;color:#FFFFFF;">DOWNLOAD LATEST STABLE</button>
           </div>
         </div>
       </div>
@@ -7807,48 +7807,58 @@ setTimeout(function(){
 </script>
 
 
-<script id="waynmar-sync-qr-to-apk">
+
+<script id="waynmar-download-latest-stable">
 (function() {
-  if (window.__waynmarSyncQrToApk) return;
-  window.__waynmarSyncQrToApk = true;
+  if (window.__waynmarDownloadLatestStable) return;
+  window.__waynmarDownloadLatestStable = true;
 
-  var APK_HREF = "./waynmar-ops.apk";
+  var APK_URL = "./waynmar-ops.apk";
 
-  function replaceSyncQrButtons() {
-    var els = Array.from(document.querySelectorAll("button, a"));
-    els.forEach(function(el) {
-      if (!el || !el.isConnected) return;
-      if (el.getAttribute("data-wcy-apk-link") === "1") return;
-      var txt = (el.innerText || el.textContent || "").trim().toUpperCase();
-      if (txt === "SYNC QR" || txt === "SCAN QR") {
-        var link = document.createElement("a");
-        link.href = APK_HREF;
-        link.setAttribute("download", "waynmar-ops.apk");
-        link.setAttribute("data-wcy-apk-link", "1");
-        link.className = el.className || "";
-        link.style.cssText =
-          "display:inline-flex;align-items:center;justify-content:center;" +
-          "text-decoration:none;cursor:pointer;box-sizing:border-box;" +
-          "background:#0099B8;color:#FFFFFF;font-weight:900;font-size:12px;" +
-          "letter-spacing:0.5px;padding:10px 14px;border-radius:2px;";
-        if (el.style.flex) link.style.flex = el.style.flex;
-        if (el.style.width) link.style.width = el.style.width;
-        link.textContent = "DOWNLOAD APK";
-
-        link.addEventListener("click", function(ev) {
-          ev.stopPropagation();
-        });
-
-        if (el.parentElement) {
-          el.parentElement.replaceChild(link, el);
-        }
-      }
-    });
+  function startApkDownload() {
+    var a = document.createElement("a");
+    a.href = APK_URL;
+    a.setAttribute("download", "waynmar-ops.apk");
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() {
+      if (a && a.parentNode) a.parentNode.removeChild(a);
+    }, 500);
   }
 
-  setInterval(replaceSyncQrButtons, 350);
-  if (document.readyState !== "loading") replaceSyncQrButtons();
-  else document.addEventListener("DOMContentLoaded", replaceSyncQrButtons);
+  function relabelQrControls() {
+    var nodes = document.querySelectorAll("button, a, [data-action]");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el || !el.isConnected) continue;
+      var act = String(el.getAttribute("data-action") || "").toLowerCase();
+      var txt = (el.innerText || el.textContent || "").trim().toUpperCase();
+      if (txt === "SYNC QR" || txt === "SCAN QR" || (act.indexOf("qr") !== -1 && /SYNC|SCAN|QR/i.test(txt))) {
+        if (txt !== "DOWNLOAD LATEST STABLE") {
+          el.textContent = "DOWNLOAD LATEST STABLE";
+        }
+        el.setAttribute("data-wcy-dl-stable", "1");
+      }
+    }
+  }
+
+  document.addEventListener("click", function(ev) {
+    var target = ev.target && ev.target.closest ? ev.target.closest("button, a, [data-action]") : null;
+    if (!target) return;
+    var act = String(target.getAttribute("data-action") || "").toLowerCase();
+    var txt = (target.innerText || target.textContent || "").trim().toUpperCase();
+    if (target.getAttribute("data-wcy-dl-stable") === "1" || txt === "DOWNLOAD LATEST STABLE" || txt === "SYNC QR" || txt === "SCAN QR" || act.indexOf("qr") !== -1) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      startApkDownload();
+    }
+  }, true);
+
+  setInterval(relabelQrControls, 250);
+  if (document.readyState !== "loading") relabelQrControls();
+  else document.addEventListener("DOMContentLoaded", relabelQrControls);
 })();
 </script>
 </body>
