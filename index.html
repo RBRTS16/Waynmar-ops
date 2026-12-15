@@ -1613,10 +1613,11 @@
         var sc = getSiteCfg();
         var u = currentUser();
         var sh = getActiveShift();
-        var selectableJobs = state.jobs.filter(function (j) { return j.status !== 'completed'; });
+        var selectableJobs = state.jobs.filter(function (j) { return j.status === 'active'; });
 
         var loggedInMach = (sh && sh.machineId) ? state.machines.find(function (m) { return m.id === sh.machineId; }) : null;
-        var dropdownMach = state.machines.find(function (m) { return m.id === selectedMachineForClock; }) || state.machines[0] || null;
+        var clockableMachines = state.machines.filter(function (m) { return !m.nonClockable; });
+        var dropdownMach = clockableMachines.find(function (m) { return m.id === selectedMachineForClock; }) || clockableMachines[0] || null;
         var displayMach = loggedInMach || dropdownMach;
         var displayCat = displayMach ? getCategoryObj(displayMach.categoryId) : null;
 
@@ -4533,6 +4534,7 @@ function buildAdminTab() {
                 '<select id="mc-unit" class="ind-input" style="width:100%;padding:9px;"><option value="hrs">hrs</option><option value="kms">kms</option></select></div>' +
               '</div>' +
               '<div class="ind-subcard" style="padding:9px;display:flex;flex-direction:column;gap:7px;">' +
+                '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="mc-non-clockable" type="checkbox" /> Non-Clockable Asset (exclude from Clock-On)</label>' +
                 '<label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;"><input id="mc-vl-on" type="checkbox" /> Caterpillar VisionLink Equipped</label>' +
                 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
                   '<input id="mc-vl-serial" type="text" placeholder="CAT Serial / PIN" class="ind-input font-mono" style="padding:8px;font-size:12px;" />' +
@@ -4572,6 +4574,8 @@ function buildAdminTab() {
           setTimeout(function () { area.classList.add('hidden'); area.innerHTML = ''; }, 300);
         } else if (act === 'qr-clock-now') {
           var qmId = el.getAttribute('data-id');
+          var qmObj = state.machines.find(function (x) { return x.id === qmId; });
+          if (qmObj && qmObj.nonClockable) { toast('This asset is marked Non-Clockable', 'err'); return; }
           logInToSelectedMachine(qmId);
           closeModal();
           switchTab('clock');
@@ -4905,6 +4909,7 @@ function buildAdminTab() {
           var unitVal = document.getElementById('mc-unit').value || 'hrs';
           var interval = !isNaN(nextDueInput) && nextDueInput > smu ? (nextDueInput - smu) : 250;
           var nextDueVal = !isNaN(nextDueInput) ? nextDueInput : (smu + interval);
+          var nonClockableVal = !!(document.getElementById('mc-non-clockable') && document.getElementById('mc-non-clockable').checked);
           var vlOn = document.getElementById('mc-vl-on').checked;
           var vlFuel = parseFloat(document.getElementById('mc-vl-fuel').value);
           var newMach = {
@@ -4914,6 +4919,7 @@ function buildAdminTab() {
             categoryId: catId,
             make: document.getElementById('mc-make').value.trim(),
             model: model,
+            nonClockable: nonClockableVal,
             unitType: unitVal,
             smuHours: smu,
             lastServiceSmu: smu,
@@ -4956,6 +4962,7 @@ function buildAdminTab() {
           var edNextDue = parseFloat(document.getElementById('ed-mc-next-due').value);
           em.nextServiceDue = !isNaN(edNextDue) ? edNextDue : (em.smuHours + Number(em.serviceInterval || 250));
           em.unitType = document.getElementById('ed-mc-unit').value || 'hrs';
+          if (document.getElementById('ed-mc-non-clockable')) em.nonClockable = !!document.getElementById('ed-mc-non-clockable').checked;
           em.urgentRepair = document.getElementById('ed-mc-urgent').checked;
           em.urgentJobNote = document.getElementById('ed-mc-urgent-note').value.trim();
           if (!em.visionLink) em.visionLink = {};
