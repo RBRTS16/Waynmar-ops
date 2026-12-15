@@ -585,6 +585,7 @@
       };
 
       var state = loadAppState();
+      window.state = state;
       window.__waynmarGetState = function () { return state; };
       window.__waynmarGetUser = function () { return (typeof currentUser === "function") ? currentUser() : null; };
       window.__waynmarSaveState = function () { if (typeof saveAppState === "function") saveAppState(); };
@@ -594,6 +595,7 @@
       window.__waynmarSaveState = function () { if (typeof saveAppState === "function") saveAppState(); };
       window.__waynmarRenderTab = function () { if (typeof renderCurrentTab === "function") renderCurrentTab(); };
       var currentUserId = sessionStorage.getItem('waynmar_uid') || '';
+      window.waynmarGetUid = function() { return currentUserId || (function() { try { return sessionStorage.getItem('waynmar_uid') || ''; } catch (e) { return ''; } })(); };
       var activeTab = 'clock';
       var pinBuffer = '';
       var selectedJobForClock = '';
@@ -6257,15 +6259,10 @@ setTimeout(function(){
   }
 
   function getActiveShift() {
-    var liveSt = (typeof state !== "undefined" && state && typeof state === "object")
-      ? state
-      : ((window.state && typeof window.state === "object") ? window.state : null);
-    var uid = "";
-    if (typeof currentUserId !== "undefined" && currentUserId) uid = String(currentUserId);
-    else if (liveSt && liveSt.currentUserId) uid = String(liveSt.currentUserId);
-    else {
-      try { uid = String(sessionStorage.getItem("waynmar_uid") || ""); } catch (e) {}
-    }
+    var liveSt = (window.state && typeof window.state === "object")
+      ? window.state
+      : ((typeof state !== "undefined" && state && typeof state === "object") ? state : null);
+    var uid = (typeof window.waynmarGetUid === "function") ? String(window.waynmarGetUid() || "") : "";
     if (!uid || !liveSt) return null;
 
     if (liveSt.activeShifts && typeof liveSt.activeShifts === "object") {
@@ -6616,15 +6613,47 @@ setTimeout(function(){
         editorBox +
         "</div>";
 
-      var jobsSec =
-        "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + data.jobs.length + ")</div>" +
-        (data.jobs.length
-          ? data.jobs.map(function(j) {
-              return "<div class='wchub-ccard' style='margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;'>" +
-                "<span style='font-weight:800;font-size:12px;'>" + esc(j.title || j.name || "Job") + "</span>" +
-                "<span class='wchub-ctier' style='color:#FFCD11;'>" + esc(String(j.status || "active").toUpperCase()) + "</span></div>";
+      var stRef = (window.state && typeof window.state === "object") ? window.state : ((typeof state !== "undefined" && state) ? state : null);
+      var allJobsPool = (stRef && Array.isArray(stRef.jobs)) ? stRef.jobs : [];
+      var cLow = String(cName || "").trim().toLowerCase();
+      var cParts = cLow.split(/[^a-z0-9]+/).filter(function(w) {
+        return w && w.length >= 3 && ["the", "and", "pty", "ltd", "co"].indexOf(w) === -1;
+      });
+      var matchedJobs = allJobsPool.filter(function(jb) {
+        if (!jb || typeof jb !== "object") return false;
+        if (resolvedId && String(jb.clientId || "").trim() === String(resolvedId).trim()) return true;
+        var blob = JSON.stringify(jb).toLowerCase();
+        if (cLow && blob.indexOf(cLow) !== -1) return true;
+        if (cParts.length > 0 && cParts.some(function(pt) { return blob.indexOf(pt) !== -1; })) return true;
+        return false;
+      });
+      function bucketSt(v) {
+        var s = String(v || "active").trim().toLowerCase();
+        if (s === "completed" || s === "complete" || s === "done" || s === "closed") return "completed";
+        if (s === "waiting" || s === "pending" || s === "on_hold" || s === "on hold") return "waiting";
+        return "active";
+      }
+      var gAct = matchedJobs.filter(function(j) { return bucketSt(j.status) === "active"; });
+      var gWait = matchedJobs.filter(function(j) { return bucketSt(j.status) === "waiting"; });
+      var gComp = matchedJobs.filter(function(j) { return bucketSt(j.status) === "completed"; });
+      function renderJobGroup(lbl, arr, bg, fg) {
+        var rowsHtml = arr.length
+          ? arr.map(function(j) {
+              var jt = j.title || j.name || "Job";
+              return "<div class='wchub-ccard' style='margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;'>" +
+                "<span style='font-weight:800;font-size:12px;'>" + esc(jt) + "</span>" +
+                "<button type='button' class='wchub-mini-btn wcy-jh-jump' data-jid='" + esc(j.id || "") + "' style='background:" + bg + ";color:" + fg + ";border-color:#0D1014;'>JOB HUB</button>" +
+              "</div>";
             }).join("")
-          : "<div style='padding:8px;background:#F1F5F9;border:1px solid #CBD5E1;font-size:11px;color:#475569;'>No linked jobs.</div>");
+          : "<div style='font-size:11px;color:#64748B;'>None</div>";
+        return "<div style='border:1px solid #CBD5E1;border-radius:2px;padding:7px 8px;background:#F8FAFC;margin-bottom:6px;'>" +
+          "<div style='font-weight:900;font-size:10px;color:#0D1014;margin-bottom:5px;'>" + esc(lbl) + " (" + arr.length + ")</div>" + rowsHtml + "</div>";
+      }
+      var jobsSec =
+        "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + matchedJobs.length + ")</div>" +
+        renderJobGroup("ACTIVE JOBS", gAct, "#0099B8", "#FFFFFF") +
+        renderJobGroup("WAITING JOBS", gWait, "#FFCD11", "#0D1014") +
+        renderJobGroup("COMPLETED JOBS", gComp, "#334155", "#FFFFFF");
 
       body.innerHTML =
         "<div class='wchub-org' style='margin-bottom:10px;'>" +
@@ -6642,6 +6671,21 @@ setTimeout(function(){
           openHubModal(resolvedId, cName);
         });
       }
+
+      body.querySelectorAll(".wcy-jh-jump").forEach(function(jbtn) {
+        jbtn.addEventListener("click", function(ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          var jid = jbtn.getAttribute("data-jid") || "";
+          if (!jid) return;
+          if (typeof openJobHubModal === "function") {
+            openJobHubModal(jid);
+          } else {
+            var orig = document.querySelector('[data-action="open-job-hub"][data-id="' + jid + '"]');
+            if (orig && !orig.classList.contains("wcy-jh-jump")) orig.click();
+          }
+        });
+      });
 
       var sav = body.querySelector("#v12-save-btn");
       if (sav) {
@@ -7871,239 +7915,5 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-ops-v32">
-(function() {
-  if (window.__waynmarOpsV32) return;
-  window.__waynmarOpsV32 = true;
-
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function(m) {
-      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
-    });
-  }
-
-  function norm(s) {
-    return String(s == null ? "" : s).trim().toLowerCase();
-  }
-
-  function getSt() {
-    if (typeof state === "object" && state) return state;
-    if (window.state && typeof window.state === "object") return window.state;
-    return null;
-  }
-
-  function parseHm(v) {
-    var m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim());
-    if (!m) return null;
-    return Number(m[1]) * 60 + Number(m[2]);
-  }
-
-  // Finalize any pendingEdit into direct shift values with lunch deducted and original times preserved
-  function finalizeShiftEditsNow() {
-    var st = getSt();
-    if (!st || !Array.isArray(st.shiftLogs)) return;
-    var changed = false;
-
-    st.shiftLogs.forEach(function(sl) {
-      if (!sl || typeof sl !== "object") return;
-      if (sl.pendingEdit) {
-        var pe = sl.pendingEdit;
-        var orig = pe.originalSnapshot || {};
-        if (!sl.originalStartTime) sl.originalStartTime = orig.startTime || sl.startTime || "";
-        if (!sl.originalEndTime) sl.originalEndTime = orig.endTime || sl.endTime || "";
-        if (sl.originalBreakMinutes === undefined) sl.originalBreakMinutes = Number(orig.breakMinutes !== undefined ? orig.breakMinutes : (sl.breakMinutes || 0));
-        if (sl.originalNetHours === undefined) sl.originalNetHours = Number(orig.netHours !== undefined ? orig.netHours : (sl.netHours || 0));
-
-        if (pe.startTime) sl.startTime = pe.startTime;
-        if (pe.endTime) sl.endTime = pe.endTime;
-        var brk = Number(pe.breakMinutes !== undefined ? pe.breakMinutes : (sl.breakMinutes || 0));
-        sl.breakMinutes = brk;
-
-        var sM = parseHm(sl.startTime);
-        var eM = parseHm(sl.endTime);
-        if (sM !== null && eM !== null) {
-          var span = eM >= sM ? (eM - sM) : ((1440 - sM) + eM);
-          sl.netHours = Math.max(0, Number(((span - brk) / 60).toFixed(2)));
-        } else if (pe.netHours !== undefined) {
-          sl.netHours = Math.max(0, Number(pe.netHours || 0));
-        }
-
-        delete sl.pendingEdit;
-        sl.edited = true;
-        changed = true;
-      }
-    });
-
-    if (changed && typeof saveAppState === "function") {
-      try { saveAppState(); } catch (_) {}
-    }
-
-    // Add green EDITED badge + original times next to edited shifts
-    var edited = st.shiftLogs.filter(function(sl) { return sl && sl.edited; });
-    if (!edited.length) return;
-    var rows = Array.from(document.querySelectorAll("div, tr, li"));
-    edited.forEach(function(sl) {
-      var dStr = String(sl.date || "").trim();
-      if (!dStr) return;
-      var origLabel = (sl.originalStartTime || sl.originalEndTime)
-        ? ("Orig: " + (sl.originalStartTime || "?") + (sl.originalEndTime ? ("–" + sl.originalEndTime) : ""))
-        : "";
-      var badgeTxt = "EDITED" + (origLabel ? (" • " + origLabel) : "");
-      var target = rows.find(function(el) {
-        if (!el || !el.isConnected || el.children.length > 14) return false;
-        var t = el.innerText || el.textContent || "";
-        return t.indexOf(dStr) !== -1 && /hrs|hr|lunch|clock/i.test(t) && !el.querySelector("[data-wcy-edited-green='1']");
-      });
-      if (target) {
-        var sp = document.createElement("span");
-        sp.setAttribute("data-wcy-edited-green", "1");
-        sp.style.cssText =
-          "display:inline-flex;align-items:center;margin-left:6px;padding:2px 7px;" +
-          "background:#16A34A;color:#FFFFFF;border-radius:2px;font-size:10px;font-weight:900;";
-        sp.textContent = badgeTxt;
-        target.appendChild(sp);
-      }
-    });
-  }
-
-  // Group linked jobs in Client Hub by Active / Waiting / Completed with JOB HUB button
-  function renderLinkedJobsGrouped() {
-    var st = getSt();
-    if (!st || !Array.isArray(st.jobs)) return;
-    var heads = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
-    heads.forEach(function(h) {
-      if (!h || !h.isConnected) return;
-      var txt = (h.innerText || h.textContent || "").trim();
-      if (!/^LINKED JOBS\s*\(\d+\)$/i.test(txt)) return;
-      var parent = h.parentElement;
-      if (!parent) return;
-
-      var modal = parent.closest('[role="dialog"], .modal, .wchub-modal') || document.body;
-      var hdr = modal.querySelector("#wchub-title, .wchub-hdr span, .wchub-hdr div, h2, h3");
-      var mTitle = hdr ? (hdr.innerText || hdr.textContent || "").trim() : "";
-      var rawClient = mTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, "").trim();
-      var cNorm = norm(rawClient);
-      var words = cNorm.split(/[^a-z0-9]+/).filter(function(w) {
-        return w && w.length >= 3 && ["the", "and", "pty", "ltd", "co", "client", "hub"].indexOf(w) === -1;
-      });
-
-      var cObj = Array.isArray(st.clients)
-        ? (st.clients.find(function(c) { return c && norm(c.name || c.title || c.company) === cNorm; }) || null)
-        : null;
-      var cId = cObj ? norm(cObj.id) : "";
-
-      var matched = st.jobs.filter(function(j) {
-        if (!j || typeof j !== "object") return false;
-        if (cId && norm(j.clientId) === cId) return true;
-        var blob = JSON.stringify(j).toLowerCase();
-        if (cNorm && blob.indexOf(cNorm) !== -1) return true;
-        if (words.length > 0 && words.some(function(w) { return blob.indexOf(w) !== -1; })) return true;
-        return false;
-      });
-
-      function bucket(s) {
-        var v = norm(s || "active");
-        if (v === "completed" || v === "complete" || v === "done" || v === "closed") return "completed";
-        if (v === "waiting" || v === "pending" || v === "on_hold" || v === "on hold") return "waiting";
-        return "active";
-      }
-
-      var act = matched.filter(function(j) { return bucket(j.status) === "active"; });
-      var wait = matched.filter(function(j) { return bucket(j.status) === "waiting"; });
-      var comp = matched.filter(function(j) { return bucket(j.status) === "completed"; });
-
-      var hLabel = "LINKED JOBS (" + matched.length + ")";
-      if (h.textContent !== hLabel) h.textContent = hLabel;
-
-      var sig = rawClient + "|" + matched.map(function(j) { return String(j.id || "") + ":" + String(j.status || ""); }).join(",");
-      var existing = parent.querySelector("[data-wcy-grouped-jobs='1']");
-      if (existing && existing.getAttribute("data-wcy-sig") === sig) return;
-
-      Array.from(parent.children).forEach(function(ch) {
-        if (ch === h) return;
-        if (ch.getAttribute("data-wcy-grouped-jobs") === "1" || /No linked jobs\./i.test(ch.textContent || "")) {
-          ch.remove();
-        }
-      });
-
-      var wrap = document.createElement("div");
-      wrap.setAttribute("data-wcy-grouped-jobs", "1");
-      wrap.setAttribute("data-wcy-sig", sig);
-      wrap.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:6px;";
-
-      [
-        { label: "ACTIVE JOBS", items: act, bg: "#0099B8", fg: "#FFFFFF" },
-        { label: "WAITING JOBS", items: wait, bg: "#FFCD11", fg: "#0D1014" },
-        { label: "COMPLETED JOBS", items: comp, bg: "#334155", fg: "#FFFFFF" }
-      ].forEach(function(g) {
-        var sec = document.createElement("div");
-        sec.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
-        var html = "<div style='font-size:10px;font-weight:900;color:#0D1014;letter-spacing:0.5px;margin-bottom:6px;'>" +
-          esc(g.label) + " (" + g.items.length + ")</div>";
-        if (!g.items.length) {
-          html += "<div style='font-size:11px;color:#64748B;'>None</div>";
-        } else {
-          html += g.items.map(function(job) {
-            var jTitle = job.title || job.name || job.jobTitle || ("Job #" + (job.id || ""));
-            var jSite = job.location || job.site || job.address || "";
-            return "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:2px;margin-bottom:5px;'>" +
-              "<div style='min-width:0;'>" +
-                "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(jTitle) + "</div>" +
-                (jSite ? "<div style='font-size:10px;color:#475569;'>" + esc(jSite) + "</div>" : "") +
-              "</div>" +
-              "<button type='button' data-wcy-open-jh='1' data-job-id='" + esc(job.id || "") + "' " +
-                "style='flex-shrink:0;padding:5px 9px;background:" + g.bg + ";color:" + g.fg + ";border:1px solid #0D1014;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>JOB HUB</button>" +
-            "</div>";
-          }).join("");
-        }
-        sec.innerHTML = html;
-        wrap.appendChild(sec);
-      });
-
-      wrap.querySelectorAll("[data-wcy-open-jh='1']").forEach(function(btn) {
-        btn.addEventListener("click", function(ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          var jid = btn.getAttribute("data-job-id") || "";
-          if (typeof openJobHubModal === "function") {
-            openJobHubModal(jid);
-          } else {
-            var orig = document.querySelector('[data-action="open-job-hub"][data-id="' + jid + '"]');
-            if (orig && orig.getAttribute("data-wcy-open-jh") !== "1") orig.click();
-          }
-        });
-      });
-
-      parent.appendChild(wrap);
-    });
-  }
-
-  document.addEventListener("click", function() {
-    setTimeout(function() {
-      finalizeShiftEditsNow();
-      renderLinkedJobsGrouped();
-      if (typeof syncShiftNotif === "function") { try { syncShiftNotif(false); } catch (_) {} }
-    }, 80);
-  }, true);
-
-  setInterval(function() {
-    finalizeShiftEditsNow();
-    renderLinkedJobsGrouped();
-    if (typeof syncShiftNotif === "function") { try { syncShiftNotif(false); } catch (_) {} }
-  }, 600);
-
-  if (document.readyState !== "loading") {
-    finalizeShiftEditsNow();
-    renderLinkedJobsGrouped();
-    if (typeof syncShiftNotif === "function") { try { syncShiftNotif(true); } catch (_) {} }
-  } else {
-    document.addEventListener("DOMContentLoaded", function() {
-      finalizeShiftEditsNow();
-      renderLinkedJobsGrouped();
-      if (typeof syncShiftNotif === "function") { try { syncShiftNotif(true); } catch (_) {} }
-    });
-  }
-})();
-</script>
 </body>
 </html>
