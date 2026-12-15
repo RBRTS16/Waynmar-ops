@@ -2346,6 +2346,7 @@
       }
 
       function openJobHubModal(jobId, section) {
+        window.openJobHubModal = openJobHubModal;
         openJobHubId = jobId;
         if (section) jobHubSectionTab = section;
         var job = state.jobs.find(function (j) { return j.id === jobId; });
@@ -6284,6 +6285,7 @@ setTimeout(function(){
   }
 
   function syncShiftNotif(force) {
+    window.syncShiftNotif = syncShiftNotif;
     var bridge = window.WaynmarNotifBridge;
     if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
     var sh = getActiveShift();
@@ -6652,8 +6654,8 @@ setTimeout(function(){
       var jobsSec =
         "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + matchedJobs.length + ")</div>" +
         renderJobGroup("ACTIVE JOBS", gAct, "#0099B8", "#FFFFFF") +
-        renderJobGroup("WAITING JOBS", gWait, "#FFCD11", "#0D1014") +
-        renderJobGroup("COMPLETED JOBS", gComp, "#334155", "#FFFFFF");
+        renderJobGroup("WAITING JOBS", gWait, "#0099B8", "#FFFFFF") +
+        renderJobGroup("COMPLETED JOBS", gComp, "#0099B8", "#FFFFFF");
 
       body.innerHTML =
         "<div class='wchub-org' style='margin-bottom:10px;'>" +
@@ -6680,13 +6682,17 @@ setTimeout(function(){
           if (!jid) return;
           var wcov = document.getElementById("wchub-overlay");
           if (wcov) wcov.style.display = "none";
-          if (typeof openJobHubModal === "function") {
-            openJobHubModal(jid);
-          } else {
-            var orig = document.querySelector('[data-action="open-job-hub"][data-id="' + jid + '"]');
-            if (orig && !orig.classList.contains("wcy-jh-jump")) orig.click();
+          var jhFn = (typeof window.openJobHubModal === "function") ? window.openJobHubModal : ((typeof openJobHubModal === "function") ? openJobHubModal : null);
+          if (jhFn) {
+            jhFn(jid);
           }
           setTimeout(function() {
+            var anyModal = document.querySelector("[id*='job-hub' i], [id*='jobhub' i], .modal-open, .modal, [role='dialog']");
+            if (!anyModal) {
+              var orig = document.querySelector('[data-action="open-job-hub"][data-id="' + jid + '"]') ||
+                         document.querySelector('[data-id="' + jid + '"]');
+              if (orig && !orig.classList.contains("wcy-jh-jump")) orig.click();
+            }
             document.querySelectorAll("[id*='job-hub' i], [id*='jobhub' i], .modal-backdrop, .modal, [role='dialog']").forEach(function(m) {
               if (m && m.id !== "wchub-overlay") {
                 var cs = window.getComputedStyle ? window.getComputedStyle(m) : null;
@@ -6696,7 +6702,7 @@ setTimeout(function(){
                 }
               }
             });
-          }, 30);
+          }, 40);
         });
       });
 
