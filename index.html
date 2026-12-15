@@ -7861,10 +7861,11 @@ setTimeout(function(){
 
 
 
-<script id="waynmar-ops-v29">
+
+<script id="waynmar-ops-v30">
 (function() {
-  if (window.__waynmarOpsV29) return;
-  window.__waynmarOpsV29 = true;
+  if (window.__waynmarOpsV30) return;
+  window.__waynmarOpsV30 = true;
 
   var lastNotifKey = "";
 
@@ -7878,13 +7879,13 @@ setTimeout(function(){
     return String(s == null ? "" : s).trim().toLowerCase();
   }
 
-  function getState() {
+  function getSt() {
     if (typeof state === "object" && state) return state;
     if (window.state && typeof window.state === "object") return window.state;
     return null;
   }
 
-  function getSignedInUid(st) {
+  function getUid(st) {
     if (typeof currentUserId !== "undefined" && currentUserId) return String(currentUserId);
     if (st && st.currentUserId) return String(st.currentUserId);
     if (st && st.activeUserId) return String(st.activeUserId);
@@ -7892,13 +7893,13 @@ setTimeout(function(){
     return "";
   }
 
-  function getSignedInUser(st, uid) {
+  function getUserObj(st, uid) {
     if (!st || !uid) return null;
-    var users = Array.isArray(st.users) ? st.users : (Array.isArray(st.employees) ? st.employees : []);
-    return users.find(function(u) { return u && String(u.id) === String(uid); }) || { id: uid };
+    var arr = Array.isArray(st.users) ? st.users : (Array.isArray(st.employees) ? st.employees : []);
+    return arr.find(function(u) { return u && String(u.id) === String(uid); }) || { id: uid };
   }
 
-  function getActiveShiftForUid(st, uid) {
+  function getUserShift(st, uid) {
     if (!st || !uid) return null;
     if (st.activeShifts && typeof st.activeShifts === "object") {
       var sh = st.activeShifts[uid];
@@ -7918,13 +7919,13 @@ setTimeout(function(){
     return null;
   }
 
-  function syncShiftNotifStrict(force) {
+  function syncNotifNow(force) {
     var bridge = window.WaynmarNotifBridge;
     if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
-    var st = getState();
-    var uid = getSignedInUid(st);
-    var user = getSignedInUser(st, uid);
-    var sh = (st && uid) ? getActiveShiftForUid(st, uid) : null;
+    var st = getSt();
+    var uid = getUid(st);
+    var user = getUserObj(st, uid);
+    var sh = (st && uid) ? getUserShift(st, uid) : null;
 
     if (!sh) {
       var offKey = "OFF|" + (uid || "NONE");
@@ -7953,24 +7954,20 @@ setTimeout(function(){
     }
   }
 
-  function nameTokens(str) {
-    return norm(str).split(/[^a-z0-9]+/).filter(function(w) {
+  function tokens(s) {
+    return norm(s).split(/[^a-z0-9]+/).filter(function(w) {
       return w && w.length >= 3 && ["the", "and", "pty", "ltd", "co", "client", "hub"].indexOf(w) === -1;
     });
   }
 
-  function findClientJobs(st, modalTitle) {
+  function jobsForClientTitle(st, modalTitle) {
     if (!st || !Array.isArray(st.jobs)) return [];
-    var clean = modalTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, "").trim();
-    var cNorm = norm(clean);
-    var toks = nameTokens(clean);
-
-    var cObj = null;
-    if (Array.isArray(st.clients)) {
-      cObj = st.clients.find(function(c) {
-        return c && norm(c.name || c.title || c.company) === cNorm;
-      }) || null;
-    }
+    var raw = modalTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, "").trim();
+    var cNorm = norm(raw);
+    var tks = tokens(raw);
+    var cObj = Array.isArray(st.clients)
+      ? (st.clients.find(function(c) { return c && norm(c.name || c.title || c.company) === cNorm; }) || null)
+      : null;
     var cId = cObj ? norm(cObj.id) : "";
 
     return st.jobs.filter(function(j) {
@@ -7980,16 +7977,16 @@ setTimeout(function(){
       var jTitle = norm(j.title || j.name || j.jobTitle || "");
       if (cId && jCid && jCid === cId) return true;
       if (cNorm && jCname && (jCname === cNorm || jCname.indexOf(cNorm) !== -1 || cNorm.indexOf(jCname) !== -1)) return true;
-      if (toks.length > 0 && (jCname || jTitle)) {
+      if (tks.length > 0 && (jCname || jTitle)) {
         var hay = jCname + " " + jTitle;
-        if (toks.some(function(tk) { return hay.indexOf(tk) !== -1; })) return true;
+        if (tks.some(function(tk) { return hay.indexOf(tk) !== -1; })) return true;
       }
       return false;
     });
   }
 
-  function statusGroup(s) {
-    var v = norm(s || "active");
+  function jobCat(stVal) {
+    var v = norm(stVal || "active");
     if (v === "completed" || v === "complete" || v === "done" || v === "closed" || v === "finished") return "completed";
     if (v === "waiting" || v === "pending" || v === "on_hold" || v === "on hold" || v === "queued" || v === "scheduled") return "waiting";
     return "active";
@@ -7997,26 +7994,20 @@ setTimeout(function(){
 
   function openJobHub(jobId) {
     if (!jobId) return;
-    if (typeof openJobHubModal === "function") {
-      openJobHubModal(jobId);
-      return;
-    }
-    var b = document.querySelector('[data-action="open-job-hub"][data-id="' + jobId + '"]') ||
-            document.querySelector('[data-action="job-hub"][data-id="' + jobId + '"]') ||
-            document.querySelector('[data-id="' + jobId + '"]');
-    if (b && b.getAttribute("data-wcy-job-hub-btn") !== "1") b.click();
+    if (typeof openJobHubModal === "function") { openJobHubModal(jobId); return; }
+    var btn = document.querySelector('[data-action="open-job-hub"][data-id="' + jobId + '"]') ||
+              document.querySelector('[data-action="job-hub"][data-id="' + jobId + '"]');
+    if (btn && btn.getAttribute("data-wcy-jh-link") !== "1") btn.click();
   }
 
-  function renderClientJobsInModal() {
-    var st = getState();
+  function syncClientModalJobs() {
+    var st = getSt();
     if (!st) return;
-
-    var heads = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
-    heads.forEach(function(h) {
+    var headings = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
+    headings.forEach(function(h) {
       if (!h || !h.isConnected) return;
       var t = (h.innerText || h.textContent || "").trim();
       if (!/^LINKED JOBS\s*\(\d+\)$/i.test(t)) return;
-
       var parent = h.parentElement;
       if (!parent) return;
 
@@ -8024,62 +8015,60 @@ setTimeout(function(){
       var hdr = modal.querySelector("#wchub-title, .wchub-hdr span, .wchub-hdr div, h2, h3");
       var mTitle = hdr ? (hdr.innerText || hdr.textContent || "").trim() : "";
 
-      var jobs = findClientJobs(st, mTitle);
-      var actJobs = jobs.filter(function(j) { return statusGroup(j.status) === "active"; });
-      var waitJobs = jobs.filter(function(j) { return statusGroup(j.status) === "waiting"; });
-      var compJobs = jobs.filter(function(j) { return statusGroup(j.status) === "completed"; });
+      var jobs = jobsForClientTitle(st, mTitle);
+      var act = jobs.filter(function(j) { return jobCat(j.status) === "active"; });
+      var wait = jobs.filter(function(j) { return jobCat(j.status) === "waiting"; });
+      var comp = jobs.filter(function(j) { return jobCat(j.status) === "completed"; });
 
-      var titleStr = "LINKED JOBS (" + jobs.length + ")";
-      if (h.textContent !== titleStr) h.textContent = titleStr;
+      var lbl = "LINKED JOBS (" + jobs.length + ")";
+      if (h.textContent !== lbl) h.textContent = lbl;
 
       var sig = mTitle + "|" + jobs.map(function(j) { return String(j.id || "") + ":" + String(j.status || ""); }).join(",");
-      var curBox = parent.querySelector("[data-wcy-client-jobs='1']");
-      if (curBox && curBox.getAttribute("data-wcy-sig") === sig) return;
+      var existing = parent.querySelector("[data-wcy-jobs-list='1']");
+      if (existing && existing.getAttribute("data-wcy-sig") === sig) return;
 
       Array.from(parent.children).forEach(function(ch) {
         if (ch === h) return;
-        if (ch.getAttribute("data-wcy-client-jobs") === "1" || /No linked jobs\./i.test(ch.textContent || "")) {
+        if (ch.getAttribute("data-wcy-jobs-list") === "1" || /No linked jobs\./i.test(ch.textContent || "")) {
           ch.remove();
         }
       });
 
-      var box = document.createElement("div");
-      box.setAttribute("data-wcy-client-jobs", "1");
-      box.setAttribute("data-wcy-sig", sig);
-      box.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:6px;";
+      var wrap = document.createElement("div");
+      wrap.setAttribute("data-wcy-jobs-list", "1");
+      wrap.setAttribute("data-wcy-sig", sig);
+      wrap.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:6px;";
 
-      var buckets = [
-        { label: "ACTIVE JOBS", items: actJobs, bg: "#0099B8", fg: "#FFFFFF" },
-        { label: "WAITING JOBS", items: waitJobs, bg: "#FFCD11", fg: "#0D1014" },
-        { label: "COMPLETED JOBS", items: compJobs, bg: "#334155", fg: "#FFFFFF" }
-      ];
-
-      buckets.forEach(function(bkt) {
-        var sec = document.createElement("div");
-        sec.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
+      [
+        { label: "ACTIVE JOBS", items: act, bg: "#0099B8", fg: "#FFFFFF" },
+        { label: "WAITING JOBS", items: wait, bg: "#FFCD11", fg: "#0D1014" },
+        { label: "COMPLETED JOBS", items: comp, bg: "#334155", fg: "#FFFFFF" }
+      ].forEach(function(sec) {
+        var box = document.createElement("div");
+        box.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
         var html = "<div style='font-size:10px;font-weight:900;color:#0D1014;letter-spacing:0.5px;margin-bottom:6px;'>" +
-          esc(bkt.label) + " (" + bkt.items.length + ")</div>";
-        if (!bkt.items.length) {
+          esc(sec.label) + " (" + sec.items.length + ")</div>";
+        if (!sec.items.length) {
           html += "<div style='font-size:11px;color:#64748B;'>None</div>";
         } else {
-          html += bkt.items.map(function(job) {
-            var jTitle = job.title || job.name || job.jobTitle || ("Job #" + (job.id || ""));
-            var jSite = job.location || job.site || job.address || "";
+          html += sec.items.map(function(j) {
+            var title = j.title || j.name || j.jobTitle || ("Job #" + (j.id || ""));
+            var site = j.location || j.site || j.address || "";
             return "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:2px;margin-bottom:5px;'>" +
               "<div style='min-width:0;'>" +
-                "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(jTitle) + "</div>" +
-                (jSite ? "<div style='font-size:10px;color:#475569;'>" + esc(jSite) + "</div>" : "") +
+                "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(title) + "</div>" +
+                (site ? "<div style='font-size:10px;color:#475569;'>" + esc(site) + "</div>" : "") +
               "</div>" +
-              "<button type='button' data-wcy-job-hub-btn='1' data-job-id='" + esc(job.id || "") + "' " +
-                "style='flex-shrink:0;padding:5px 9px;background:" + bkt.bg + ";color:" + bkt.fg + ";border:1px solid #0D1014;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>JOB HUB</button>" +
+              "<button type='button' data-wcy-jh-link='1' data-job-id='" + esc(j.id || "") + "' " +
+                "style='flex-shrink:0;padding:5px 9px;background:" + sec.bg + ";color:" + sec.fg + ";border:1px solid #0D1014;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>JOB HUB</button>" +
             "</div>";
           }).join("");
         }
-        sec.innerHTML = html;
-        box.appendChild(sec);
+        box.innerHTML = html;
+        wrap.appendChild(box);
       });
 
-      box.querySelectorAll("[data-wcy-job-hub-btn='1']").forEach(function(btn) {
+      wrap.querySelectorAll("[data-wcy-jh-link='1']").forEach(function(btn) {
         btn.addEventListener("click", function(ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -8087,68 +8076,99 @@ setTimeout(function(){
         });
       });
 
-      parent.appendChild(box);
+      parent.appendChild(wrap);
     });
   }
 
-  function applyDirectShiftEditsAndBadges() {
-    var st = getState();
-    if (!st || !Array.isArray(st.shiftLogs)) return;
+  function parseHhMmToMins(v) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim());
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
 
-    var edited = st.shiftLogs.filter(function(sl) {
-      return sl && (sl.edited || (sl.pendingEdit && sl.pendingEdit.originalSnapshot));
+  function applyDirectShiftEdits() {
+    var st = getSt();
+    if (!st || !Array.isArray(st.shiftLogs)) return;
+    var changed = false;
+
+    st.shiftLogs.forEach(function(sl) {
+      if (!sl || typeof sl !== "object") return;
+      if (sl.pendingEdit) {
+        var pe = sl.pendingEdit;
+        if (!sl.originalStartTime) sl.originalStartTime = sl.startTime || (pe.originalSnapshot && pe.originalSnapshot.startTime) || "";
+        if (!sl.originalEndTime) sl.originalEndTime = sl.endTime || (pe.originalSnapshot && pe.originalSnapshot.endTime) || "";
+        if (pe.startTime) sl.startTime = pe.startTime;
+        if (pe.endTime) sl.endTime = pe.endTime;
+        var brk = Number(pe.breakMinutes !== undefined ? pe.breakMinutes : (sl.breakMinutes !== undefined ? sl.breakMinutes : (sl.breakMins || 0)));
+        sl.breakMinutes = brk;
+        var sMins = parseHhMmToMins(sl.startTime);
+        var eMins = parseHhMmToMins(sl.endTime);
+        if (sMins !== null && eMins !== null) {
+          var diffMins = eMins >= sMins ? (eMins - sMins) : ((1440 - sMins) + eMins);
+          sl.netHours = Math.max(0, Number(((diffMins - brk) / 60).toFixed(2)));
+        } else if (pe.netHours !== undefined) {
+          sl.netHours = Number(pe.netHours || 0);
+        }
+        delete sl.pendingEdit;
+        sl.edited = true;
+        changed = true;
+      }
     });
-    if (!edited.length) return;
+
+    if (changed && typeof saveAppState === "function") {
+      try { saveAppState(); } catch (_) {}
+    }
+
+    var editedList = st.shiftLogs.filter(function(sl) { return sl && sl.edited; });
+    if (!editedList.length) return;
 
     var rows = Array.from(document.querySelectorAll("div, tr, li"));
-    edited.forEach(function(sl) {
+    editedList.forEach(function(sl) {
       var dStr = String(sl.date || "").trim();
       if (!dStr) return;
-      var snap = (sl.pendingEdit && sl.pendingEdit.originalSnapshot) || {};
-      var oStart = sl.originalStartTime || snap.startTime || "";
-      var oEnd = sl.originalEndTime || snap.endTime || "";
-      var ref = "EDITED" + ((oStart || oEnd) ? (" • Orig: " + (oStart || "?") + (oEnd ? ("–" + oEnd) : "")) : "");
-
+      var ref = "EDITED" + ((sl.originalStartTime || sl.originalEndTime)
+        ? (" • Orig: " + (sl.originalStartTime || "?") + (sl.originalEndTime ? ("–" + sl.originalEndTime) : ""))
+        : "");
       var target = rows.find(function(el) {
         if (!el || !el.isConnected || el.children.length > 14) return false;
         var txt = el.innerText || el.textContent || "";
-        return txt.indexOf(dStr) !== -1 && /hrs|hr|lunch|clock/i.test(txt) && !el.querySelector("[data-wcy-green-edited='1']");
+        return txt.indexOf(dStr) !== -1 && /hrs|hr|lunch|clock/i.test(txt) && !el.querySelector("[data-wcy-green-edit='1']");
       });
       if (target) {
-        var sp = document.createElement("span");
-        sp.setAttribute("data-wcy-green-edited", "1");
-        sp.style.cssText =
+        var b = document.createElement("span");
+        b.setAttribute("data-wcy-green-edit", "1");
+        b.style.cssText =
           "display:inline-flex;align-items:center;margin-left:6px;padding:2px 7px;" +
           "background:#16A34A;color:#FFFFFF;border-radius:2px;font-size:10px;font-weight:900;";
-        sp.textContent = ref;
-        target.appendChild(sp);
+        b.textContent = ref;
+        target.appendChild(b);
       }
     });
   }
 
   document.addEventListener("click", function() {
     setTimeout(function() {
-      syncShiftNotifStrict(false);
-      renderClientJobsInModal();
-      applyDirectShiftEditsAndBadges();
+      syncNotifNow(false);
+      syncClientModalJobs();
+      applyDirectShiftEdits();
     }, 80);
   }, true);
 
   setInterval(function() {
-    syncShiftNotifStrict(false);
-    renderClientJobsInModal();
-    applyDirectShiftEditsAndBadges();
-  }, 600);
+    syncNotifNow(false);
+    syncClientModalJobs();
+    applyDirectShiftEdits();
+  }, 500);
 
   if (document.readyState !== "loading") {
-    syncShiftNotifStrict(true);
-    renderClientJobsInModal();
-    applyDirectShiftEditsAndBadges();
+    syncNotifNow(true);
+    syncClientModalJobs();
+    applyDirectShiftEdits();
   } else {
     document.addEventListener("DOMContentLoaded", function() {
-      syncShiftNotifStrict(true);
-      renderClientJobsInModal();
-      applyDirectShiftEditsAndBadges();
+      syncNotifNow(true);
+      syncClientModalJobs();
+      applyDirectShiftEdits();
     });
   }
 })();
