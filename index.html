@@ -6257,31 +6257,29 @@ setTimeout(function(){
   }
 
   function getActiveShift() {
-    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
-    var pools = [];
-    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
-    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
-    if (window.state && typeof window.state === "object") pools.push(window.state);
-    for (var i = 0; i < localStorage.length; i++) {
-      try {
-        var raw = localStorage.getItem(localStorage.key(i));
-        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
-      } catch (e) {}
+    var liveSt = (typeof state !== "undefined" && state && typeof state === "object")
+      ? state
+      : ((window.state && typeof window.state === "object") ? window.state : null);
+    var uid = "";
+    if (typeof currentUserId !== "undefined" && currentUserId) uid = String(currentUserId);
+    else if (liveSt && liveSt.currentUserId) uid = String(liveSt.currentUserId);
+    else {
+      try { uid = String(sessionStorage.getItem("waynmar_uid") || ""); } catch (e) {}
     }
-    for (var p = 0; p < pools.length; p++) {
-      var st = pools[p];
-      if (!st || typeof st !== "object") continue;
-      if (st.activeShifts && typeof st.activeShifts === "object") {
-        if (uid && st.activeShifts[uid] && (st.activeShifts[uid].clockInAt || st.activeShifts[uid].startTime) && !st.activeShifts[uid].clockOutAt && !st.activeShifts[uid].endTime) {
-          return st.activeShifts[uid];
-        }
+    if (!uid || !liveSt) return null;
+
+    if (liveSt.activeShifts && typeof liveSt.activeShifts === "object") {
+      var sh = liveSt.activeShifts[uid];
+      if (sh && (sh.clockInAt || sh.startTime) && !sh.clockOutAt && !sh.endTime) {
+        return sh;
       }
-      if (Array.isArray(st.shifts)) {
-        for (var idx = st.shifts.length - 1; idx >= 0; idx--) {
-          var item = st.shifts[idx];
-          if (item && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
-            if (!uid || !item.userId || item.userId === uid) return item;
-          }
+      return null;
+    }
+    if (Array.isArray(liveSt.shifts)) {
+      for (var idx = liveSt.shifts.length - 1; idx >= 0; idx--) {
+        var item = liveSt.shifts[idx];
+        if (item && String(item.userId || "") === uid && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
+          return item;
         }
       }
     }
