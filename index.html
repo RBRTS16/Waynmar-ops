@@ -269,7 +269,7 @@
 
           <div style="margin-top:14px;padding-top:12px;border-top:1.5px solid #CBD5E1;display:flex;gap:8px;">
             <button type="button" data-action="open-new-operator" class="ind-btn" style="flex:1;padding:11px;font-size:12px;background:#FFCD11;color:#0D1014;">+ CREATE ACCOUNT</button>
-            <button type="button" data-action="open-sync-qr" class="ind-btn" style="padding:11px 14px;font-size:12px;background:#0099B8;color:#FFFFFF;">DOWNLOAD LATEST STABLE</button>
+            <button type="button" data-action="open-sync-qr" class="ind-btn" style="padding:11px 14px;font-size:12px;background:#0099B8;color:#FFFFFF;">SYNC QR</button>
           </div>
         </div>
       </div>
@@ -1607,7 +1607,6 @@
         manualLoadCounterActive = false;
         saveAppState();
         toast('Clocked off Payroll — ' + netHrs.toFixed(2) + ' net hrs (' + breakMins + 'm lunch)');
-        if (typeof syncShiftNotif === 'function') { try { syncShiftNotif(true); } catch (e) {} }
         renderCurrentTab();
       }
 
@@ -3513,7 +3512,7 @@
     '<form id="dt-sh-edit-form" data-form="save-single-date-shift" data-user="' + esc(empId) + '" data-date="' + esc(dateIso) + '" data-shift="' + esc(existing ? existing.id : '') + '" style="display:flex;flex-direction:column;gap:10px;">' +
       pickerHtml +
       '<div class="ind-subcard" style="padding:8px 10px;font-size:11px;color:#475569;">' +
-        'Edits apply directly to shift hours with lunch break deducted and keep original times for reference.' +
+        'Edits in the current fortnight are flagged for <strong>Admin</strong> approval before closing pay.' +
       '</div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
         '<div><label style="display:block;font-size:11px;font-weight:700;">START TIME</label>' +
@@ -5250,7 +5249,7 @@ function buildAdminTab() {
               state.shiftLogs.push(existingLog);
             }
             existingLog.pendingEdit = {
-              status: 'approved',
+              status: 'pending_admin',
               startTime: stT,
               endTime: enT,
               breakMinutes: lnM,
@@ -5264,7 +5263,7 @@ function buildAdminTab() {
               submittedAt: new Date().toISOString()
             };
             saveAppState();
-            toast('Saved shift edit for ' + sdDate + ' (lunch deducted)');
+            toast('Edit flagged for Admin approval (' + sdDate + ')');
           }
           renderCurrentTab();
           openEmployeeProfileModal(sdUser);
@@ -6260,24 +6259,36 @@ setTimeout(function(){
   }
 
   function getActiveShift() {
-    var liveSt = (window.state && typeof window.state === "object")
-      ? window.state
-      : ((typeof state !== "undefined" && state && typeof state === "object") ? state : null);
-    var uid = (typeof window.waynmarGetUid === "function") ? String(window.waynmarGetUid() || "") : "";
-    if (!uid || !liveSt) return null;
-
-    if (liveSt.activeShifts && typeof liveSt.activeShifts === "object") {
-      var sh = liveSt.activeShifts[uid];
-      if (sh && (sh.clockInAt || sh.startTime) && !sh.clockOutAt && !sh.endTime) {
-        return sh;
-      }
-      return null;
+    var uid = (typeof currentUserId !== "undefined" && currentUserId) ? currentUserId : sessionStorage.getItem("waynmar_uid");
+    var pools = [];
+    if (typeof state !== "undefined" && state && typeof state === "object") pools.push(state);
+    if (window.appState && typeof window.appState === "object") pools.push(window.appState);
+    if (window.state && typeof window.state === "object") pools.push(window.state);
+    for (var i = 0; i < localStorage.length; i++) {
+      try {
+        var raw = localStorage.getItem(localStorage.key(i));
+        if (raw && raw[0] === "{") pools.push(JSON.parse(raw));
+      } catch (e) {}
     }
-    if (Array.isArray(liveSt.shifts)) {
-      for (var idx = liveSt.shifts.length - 1; idx >= 0; idx--) {
-        var item = liveSt.shifts[idx];
-        if (item && String(item.userId || "") === uid && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
-          return item;
+    for (var p = 0; p < pools.length; p++) {
+      var st = pools[p];
+      if (!st || typeof st !== "object") continue;
+      if (st.activeShifts && typeof st.activeShifts === "object") {
+        if (uid && st.activeShifts[uid] && (st.activeShifts[uid].clockInAt || st.activeShifts[uid].startTime)) {
+          return st.activeShifts[uid];
+        }
+        var keys = Object.keys(st.activeShifts);
+        for (var k = 0; k < keys.length; k++) {
+          var sh = st.activeShifts[keys[k]];
+          if (sh && (sh.clockInAt || sh.startTime)) return sh;
+        }
+      }
+      if (Array.isArray(st.shifts)) {
+        for (var idx = st.shifts.length - 1; idx >= 0; idx--) {
+          var item = st.shifts[idx];
+          if (item && (item.clockInAt || item.startTime) && !item.clockOutAt && !item.endTime) {
+            if (!uid || !item.userId || item.userId === uid) return item;
+          }
         }
       }
     }
@@ -6285,7 +6296,6 @@ setTimeout(function(){
   }
 
   function syncShiftNotif(force) {
-    window.syncShiftNotif = syncShiftNotif;
     var bridge = window.WaynmarNotifBridge;
     if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
     var sh = getActiveShift();
@@ -6395,17 +6405,8 @@ setTimeout(function(){
       if (!st || !Array.isArray(st.jobs)) return;
       st.jobs.forEach(function(jb) {
         if (!jb || typeof jb !== "object") return;
-        var jbBlob = JSON.stringify(jb).toLowerCase();
         var cidMatch = targetId && String(jb.clientId || "").trim() === targetId;
-        var nmMatch = targetNm && jbBlob.indexOf(targetNm) !== -1;
-        if (!cidMatch && !nmMatch && targetNm) {
-          var nameParts = targetNm.split(/[^a-z0-9]+/).filter(function(w) {
-            return w && w.length >= 3 && ["the", "and", "pty", "ltd", "co"].indexOf(w) === -1;
-          });
-          if (nameParts.length > 0 && nameParts.some(function(pt) { return jbBlob.indexOf(pt) !== -1; })) {
-            nmMatch = true;
-          }
-        }
+        var nmMatch = targetNm && JSON.stringify(jb).toLowerCase().indexOf(targetNm) !== -1;
         if (cidMatch || nmMatch) {
           var jt = jb.title || jb.name || "Job";
           if (!jobs.some(function(x) { return (x.title || x.name) === jt; })) jobs.push(jb);
@@ -6638,13 +6639,13 @@ setTimeout(function(){
       var gAct = matchedJobs.filter(function(j) { return bucketSt(j.status) === "active"; });
       var gWait = matchedJobs.filter(function(j) { return bucketSt(j.status) === "waiting"; });
       var gComp = matchedJobs.filter(function(j) { return bucketSt(j.status) === "completed"; });
-      function renderJobGroup(lbl, arr, bg, fg) {
+      function renderJobGroup(lbl, arr) {
         var rowsHtml = arr.length
           ? arr.map(function(j) {
               var jt = j.title || j.name || "Job";
               return "<div class='wchub-ccard' style='margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;'>" +
                 "<span style='font-weight:800;font-size:12px;'>" + esc(jt) + "</span>" +
-                "<button type='button' class='wchub-mini-btn wcy-jh-jump' data-jid='" + esc(j.id || "") + "' style='background:" + bg + ";color:" + fg + ";border-color:#0D1014;'>JOB HUB</button>" +
+                "<button type='button' class='wchub-mini-btn wcy-jh-jump' data-jid='" + esc(j.id || "") + "' style='background:#0099B8;color:#FFFFFF;border-color:#0D1014;'>JOB HUB</button>" +
               "</div>";
             }).join("")
           : "<div style='font-size:11px;color:#64748B;'>None</div>";
@@ -6653,9 +6654,9 @@ setTimeout(function(){
       }
       var jobsSec =
         "<div style='font-weight:900;font-size:11px;color:#0D1014;margin-bottom:6px;'>LINKED JOBS (" + matchedJobs.length + ")</div>" +
-        renderJobGroup("ACTIVE JOBS", gAct, "#0099B8", "#FFFFFF") +
-        renderJobGroup("WAITING JOBS", gWait, "#0099B8", "#FFFFFF") +
-        renderJobGroup("COMPLETED JOBS", gComp, "#0099B8", "#FFFFFF");
+        renderJobGroup("ACTIVE JOBS", gAct) +
+        renderJobGroup("WAITING JOBS", gWait) +
+        renderJobGroup("COMPLETED JOBS", gComp);
 
       body.innerHTML =
         "<div class='wchub-org' style='margin-bottom:10px;'>" +
@@ -6674,7 +6675,7 @@ setTimeout(function(){
         });
       }
 
-      body.querySelectorAll(".wcy-jh-jump").forEach(function(jbtn) {
+            body.querySelectorAll(".wcy-jh-jump").forEach(function(jbtn) {
         jbtn.addEventListener("click", function(ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -6705,7 +6706,6 @@ setTimeout(function(){
           }, 40);
         });
       });
-
       var sav = body.querySelector("#v12-save-btn");
       if (sav) {
         sav.addEventListener("click", function(e) {
@@ -7142,797 +7142,5 @@ setTimeout(function(){
   }, true);
 })();
 </script>
-
-
-
-
-
-<script>
-(function(){
-  if (window.__waynmarVlLiveBound) return;
-  window.__waynmarVlLiveBound = true;
-  var KEY = "waynmar_vl_primary_capture_v1";
-  window.__vlStagedAssets = window.__vlStagedAssets || [];
-  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
-  function syncToState(list){
-    if (!Array.isArray(list) || !list.length) return;
-    window.__vlStagedAssets = list;
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch(_){}
-    try {
-      if (typeof state === "object" && state && Array.isArray(state.machines)) {
-        var map = {};
-        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
-        state.machines.forEach(function(m){
-          if (!m) return;
-          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
-          for (var i = 0; i < ids.length; i++){
-            var hit = map[ids[i]];
-            if (hit){
-              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
-              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
-              if (hit.location) m.location = hit.location;
-              break;
-            }
-          }
-        });
-        if (typeof saveAppState === "function") saveAppState();
-        if (typeof renderAll === "function") renderAll();
-      }
-    } catch(_){}
-  }
-  window.openVisionLinkLiveCapture = async function(){
-    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
-    if (!pl) return;
-    if (typeof pl.addListener === "function") {
-      pl.addListener("visionlinkFeedCaptured", function(ev){
-        var payload = ev && ev.payload;
-        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
-        if (Array.isArray(payload)) syncToState(payload);
-      });
-    }
-    if (typeof pl.openPortal === "function") {
-      var res = await pl.openPortal({ url: "https://vl.cat.com" });
-      var pRes = res && res.payload;
-      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
-      if (Array.isArray(pRes)) syncToState(pRes);
-    }
-  };
-})();
-</script>
-<script>
-(function(){
-  if (window.__waynmarUnstickReady) return;
-  window.__waynmarUnstickReady = true;
-
-  var VL_KEY = "waynmar_vl_primary_capture_v1";
-  var vlBound = false;
-  window.__vlStagedAssets = window.__vlStagedAssets || [];
-
-  function norm(v){ return String(v == null ? "" : v).trim().toUpperCase(); }
-
-  function syncToState(list){
-    if (!Array.isArray(list) || !list.length) return;
-    window.__vlStagedAssets = list;
-    try { localStorage.setItem(VL_KEY, JSON.stringify(list)); } catch(_){}
-    try {
-      if (typeof state === "object" && state && Array.isArray(state.machines)) {
-        var map = {};
-        list.forEach(function(it){ var s = norm(it && it.serialNumber); if (s) map[s] = it; });
-        state.machines.forEach(function(m){
-          if (!m) return;
-          var ids = [m.serialNumber, m.serial, m.pin, m.serialPin, m.assetId, m.id].filter(Boolean).map(norm);
-          for (var i = 0; i < ids.length; i++){
-            var hit = map[ids[i]];
-            if (hit){
-              if (typeof hit.smuHours === "number" && !isNaN(hit.smuHours)) m.smuHours = hit.smuHours;
-              if (typeof hit.fuelLevel === "number" && !isNaN(hit.fuelLevel)) m.fuelLevel = hit.fuelLevel;
-              if (hit.location) m.location = hit.location;
-              break;
-            }
-          }
-        });
-        if (typeof saveAppState === "function") saveAppState();
-        if (typeof renderAll === "function") renderAll();
-      }
-    } catch(_){}
-  }
-
-  window.openVisionLinkLiveCapture = async function(){
-    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
-    if (!pl) return;
-    if (!vlBound && typeof pl.addListener === "function") {
-      vlBound = true;
-      pl.addListener("visionlinkFeedCaptured", function(ev){
-        var payload = ev && ev.payload;
-        if (typeof payload === "string") { try { payload = JSON.parse(payload); } catch(_){ payload = null; } }
-        if (Array.isArray(payload)) syncToState(payload);
-      });
-    }
-    if (typeof pl.openPortal === "function") {
-      var res = await pl.openPortal({ url: "https://vl.cat.com" });
-      var pRes = res && res.payload;
-      if (typeof pRes === "string") { try { pRes = JSON.parse(pRes); } catch(_){ pRes = null; } }
-      if (Array.isArray(pRes)) syncToState(pRes);
-    }
-  };
-
-  function clearStuckSplash(){
-    try {
-      var all = document.querySelectorAll("div, section, main, aside");
-      for (var i = 0; i < all.length; i++){
-        var el = all[i];
-        if (!el || !el.isConnected) continue;
-        var txt = (el.textContent || "").toUpperCase();
-        if (txt.indexOf("INITIALISING FLEET TELEMETRY") !== -1 || txt.indexOf("INITIALIZING FLEET TELEMETRY") !== -1) {
-          var target = el.closest("[id*=splash i], [id*=loader i], [id*=loading i], [class*=splash i], [class*=loader i], [class*=loading i]") || el;
-          if (target && target.parentElement && target.parentElement !== document.body && target.offsetHeight >= window.innerHeight * 0.6) {
-            target.style.display = "none";
-          } else if (target && (target.id || target.className) && /splash|loader|loading|init/i.test(String(target.id) + " " + String(target.className))) {
-            target.style.display = "none";
-          }
-        }
-      }
-      if (document.body && document.body.style && document.body.style.overflow === "hidden") {
-        document.body.style.overflow = "auto";
-      }
-      if (typeof renderAll === "function") renderAll();
-    } catch(_){}
-  }
-
-  setTimeout(clearStuckSplash, 600);
-  setTimeout(clearStuckSplash, 1800);
-  setInterval(function(){
-    if (document.body && /INITIALIS(ING|ING) FLEET TELEMETRY/i.test(document.body.innerText || "")) {
-      clearStuckSplash();
-    }
-  }, 1500);
-})();
-</script>
-<script id="waynmar-vl-live-only-js">
-(function() {
-  if (window.__waynmarVlLiveOnlyActive) return;
-  window.__waynmarVlLiveOnlyActive = true;
-  window.__waynmarSyncBridge = true;
-
-  var PRIMARY_KEY = "waynmar_vl_primary_capture_v1";
-  var HISTORY_KEY = "waynmar_vl_capture_history_v1";
-  var listenerBound = false;
-  var isSyncing = false;
-  window.__vlStagedAssets = window.__vlStagedAssets || [];
-  window.__vlCaptureHistory = window.__vlCaptureHistory || [];
-  window.__vlHubDiag = "WebView Live Capture Only";
-
-  function safeParseArray(key) {
-    try {
-      var raw = window.localStorage.getItem(key);
-      if (!raw) return [];
-      var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_) { return []; }
-  }
-
-  window.__vlStagedAssets = safeParseArray(PRIMARY_KEY);
-  window.__vlCaptureHistory = safeParseArray(HISTORY_KEY);
-
-  function normId(v) {
-    var str = String(v == null ? "" : v).trim().toUpperCase();
-    var out = "";
-    for (var i = 0; i < str.length; i++) {
-      var ch = str.charAt(i);
-      var code = ch.charCodeAt(0);
-      if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) out += ch;
-    }
-    return out;
-  }
-
-  function isNotReporting(v) {
-    var s = String(v == null ? "" : v).trim().toLowerCase();
-    return s === "" || s === "n/a" || s.indexOf("not reporting") !== -1;
-  }
-
-  function parseHoursOrNum(v) {
-    if (typeof v === "number" && !isNaN(v) && isFinite(v)) return v;
-    if (typeof v !== "string") return null;
-    var raw = v.trim();
-    if (!raw || isNotReporting(raw)) return null;
-    var numPart = raw.split(",")[0].trim();
-    if (/^-?\d{1,3}(?:\.\d{3})+$/.test(numPart)) {
-      var nThousands = Number(numPart.replace(/\./g, ""));
-      if (!isNaN(nThousands) && isFinite(nThousands)) return nThousands;
-    }
-    var cleaned = numPart.replace(/,/g, "").replace(/[^0-9.-]/g, "");
-    if (!cleaned || cleaned === "-" || cleaned === ".") return null;
-    var n = Number(cleaned);
-    return (!isNaN(n) && isFinite(n)) ? n : null;
-  }
-
-  function numOrNull(v) {
-    if (typeof v === "number" && !isNaN(v) && isFinite(v)) return v;
-    if (typeof v === "string" && !isNotReporting(v)) {
-      var cleaned = v.split(",")[0].replace(/,/g, "").replace(/[^0-9.-]/g, "");
-      if (cleaned !== "" && cleaned !== "-" && cleaned !== ".") {
-        var n = Number(cleaned);
-        if (!isNaN(n) && isFinite(n)) return n;
-      }
-    }
-    return null;
-  }
-
-  function strOrNull(v) {
-    if (v == null || isNotReporting(v)) return null;
-    var s = String(v).trim();
-    return s ? s : null;
-  }
-
-  function extractCardTimestamp(it) {
-    if (!it || typeof it !== "object") return null;
-    var candidates = [
-      it.hoursTimestamp, it.hoursReportedAt, it.smuTimestamp, it.hoursDate, it.hoursTime,
-      it.fuelTimestamp, it.fuelReportedAt, it.locationTimestamp, it.locationReportedAt,
-      it.lastReported, it.lastReportedAt, it.reportedAt, it.cardTimestamp, it.timestamp
-    ];
-    for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i];
-      if (c != null && !isNotReporting(c) && String(c).trim() !== "") return String(c).trim();
-    }
-    var rawHours = it.engineHours != null ? it.engineHours : (it.smuHours != null ? it.smuHours : it.hours);
-    if (typeof rawHours === "string" && rawHours.indexOf(",") !== -1) {
-      var afterComma = rawHours.slice(rawHours.indexOf(",") + 1).trim();
-      if (afterComma && !isNotReporting(afterComma)) return afterComma;
-    }
-    return null;
-  }
-
-  function formatSyncTimestamp(tsVal) {
-    if (!tsVal) return "";
-    var raw = String(tsVal).trim();
-    var m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[;,\s]+(\d{1,2}):(\d{2})(?:\s*([AP]M|[A-Z]{2,5}))?$/i);
-    if (m) {
-      var dd = m[1].padStart(2, "0");
-      var mmIdx = Math.max(0, Math.min(11, parseInt(m[2], 10) - 1));
-      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      var yyyy = m[3];
-      var hr24 = parseInt(m[4], 10);
-      var min = m[5];
-      var suffix = m[6] ? (" " + m[6].toUpperCase()) : "";
-      var hr12 = hr24 % 12 || 12;
-      var ampm = suffix ? suffix : (hr24 >= 12 ? " PM" : " AM");
-      return dd + " " + months[mmIdx] + " " + yyyy + ", " + hr12 + ":" + min + ampm;
-    }
-    var d = new Date(raw);
-    if (isNaN(d.getTime())) return raw;
-    try {
-      return d.toLocaleString(undefined, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit"
-      });
-    } catch (_) {
-      return d.toLocaleDateString() + " " + d.toLocaleTimeString();
-    }
-  }
-
-  function extractArray(raw) {
-    var d = raw;
-    if (typeof d === "string") { try { d = JSON.parse(d); } catch (_) { return []; } }
-    if (Array.isArray(d)) return d;
-    if (d && typeof d === "object") {
-      if (d.payload !== undefined) return extractArray(d.payload);
-      if (d.detail !== undefined) return extractArray(d.detail);
-      if (d.data !== undefined && !Array.isArray(d)) {
-        var nested = extractArray(d.data);
-        if (nested.length) return nested;
-      }
-      var ks = ["assets", "machines", "fleet", "items", "data", "records", "vehicles"];
-      for (var i = 0; i < ks.length; i++) if (Array.isArray(d[ks[i]])) return d[ks[i]];
-    }
-    return [];
-  }
-
-  function normalizeLiveAssets(raw) {
-    return extractArray(raw).map(function(it) {
-      if (!it || typeof it !== "object") return null;
-      var rawSer = it.serialNumber || it.serial || it.pin || it.serialPin || it.equipmentId || it.assetId || it.id;
-      var key = normId(rawSer);
-      if (!key) return null;
-      var defVal = numOrNull(it.defLevel != null ? it.defLevel : (it.defPct != null ? it.defPct : (it.defPercent != null ? it.defPercent : it.def)));
-      return {
-        serialNumber: String(rawSer).trim().toUpperCase(),
-        engineHours: parseHoursOrNum(it.engineHours != null ? it.engineHours : (it.smuHours != null ? it.smuHours : it.hours)),
-        hoursTimestamp: extractCardTimestamp(it),
-        fuelLevel: numOrNull(it.fuelLevel != null ? it.fuelLevel : (it.fuelPct != null ? it.fuelPct : (it.fuelPercent != null ? it.fuelPercent : it.fuel))),
-        defLevel: defVal,
-        location: strOrNull(it.location != null ? it.location : (it.address != null ? it.address : it.lastLocation))
-      };
-    }).filter(Boolean);
-  }
-
-  function recordSnapshotHistory(staged) {
-    try {
-      var snap = {
-        capturedAt: new Date().toISOString(),
-        timeLabel: new Date().toLocaleTimeString(),
-        assets: JSON.parse(JSON.stringify(staged || []))
-      };
-      var hist = [snap].concat(window.__vlCaptureHistory || []).slice(0, 5);
-      window.__vlCaptureHistory = hist;
-      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
-    } catch (_) {}
-  }
-
-  function getMachineLookupKeys(m) {
-    if (!m || typeof m !== "object") return [];
-    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
-    return [vl.serialPin, vl.serialNumber, vl.assetId, m.serialNumber, m.serial, m.pin, m.fleetNo, m.id].filter(Boolean).map(normId);
-  }
-
-  function applyLiveDataToMachine(m, item) {
-    if (!m || typeof m !== "object" || !item) return false;
-    var cardTs = item.hoursTimestamp || "";
-    var isOnline = (item.engineHours !== null) || (item.fuelLevel !== null) || (item.location !== null && item.location !== "");
-    if (!m.visionLink || typeof m.visionLink !== "object") {
-      m.visionLink = { enabled: true, serialPin: item.serialNumber, assetId: m.fleetNo || item.serialNumber, fuelPct: null, workingHours: null, idleHours: 0, batteryVolts: 24.5, defPct: null, defReported: false, location: "", lastKnownAddress: "", faultCodes: [], updatedAt: cardTs, hoursReportedAt: cardTs };
-    }
-    m.visionLink.enabled = true;
-    m.visionLink.serialPin = item.serialNumber;
-    m.visionLink.onlineStatus = isOnline ? "Online" : "Offline / Not reporting";
-    m.visionLink.hoursReportedAt = cardTs;
-    m.visionLink.updatedAt = cardTs;
-
-    if (item.engineHours !== null) {
-      m.smuHours = item.engineHours;
-      m.visionLink.workingHours = item.engineHours;
-    } else {
-      m.smuHours = null;
-      m.visionLink.workingHours = null;
-    }
-
-    if (item.fuelLevel !== null) {
-      m.visionLink.fuelPct = Math.max(0, Math.min(100, item.fuelLevel));
-      m.visionLink.lowFuelAlert = m.visionLink.fuelPct < 30;
-    } else {
-      m.visionLink.fuelPct = null;
-      m.visionLink.lowFuelAlert = false;
-    }
-
-    if (item.defLevel !== null && item.defLevel > 0) {
-      m.visionLink.defPct = Math.max(0, Math.min(100, item.defLevel));
-      m.visionLink.defReported = true;
-    } else {
-      m.visionLink.defPct = null;
-      m.visionLink.defReported = false;
-    }
-
-    if (item.location !== null && item.location !== "") {
-      m.visionLink.location = item.location;
-      m.visionLink.lastKnownAddress = item.location;
-      m.visionLink.lastKnownAt = cardTs;
-    } else {
-      m.visionLink.location = "";
-      m.visionLink.lastKnownAddress = "";
-    }
-
-    var nextDue = Number(m.nextServiceDue || (Number(m.lastServiceSmu || 0) + Number(m.serviceInterval || 250)));
-    m.visionLink.serviceDueAlert = (item.engineHours !== null && !isNaN(nextDue) && item.engineHours >= nextDue);
-    return true;
-  }
-
-  function buildNewMachine(item) {
-    var hrs = item.engineHours !== null ? item.engineHours : null;
-    var baseSmu = hrs !== null ? hrs : 0;
-    var cardTs = item.hoursTimestamp || "";
-    var hasDef = (item.defLevel !== null && item.defLevel > 0);
-    var fuel = item.fuelLevel !== null ? Math.max(0, Math.min(100, item.fuelLevel)) : null;
-    var isOnline = (hrs !== null) || (fuel !== null) || !!item.location;
-    return {
-      id: "mc_vl_" + normId(item.serialNumber) + "_" + Date.now(),
-      qrCode: "WAYNMAR:ASSET:" + item.serialNumber,
-      fleetNo: item.serialNumber,
-      categoryId: "cat_loaders",
-      make: "Caterpillar",
-      model: item.serialNumber,
-      unitType: "hrs",
-      smuHours: hrs,
-      lastServiceSmu: baseSmu,
-      serviceInterval: 250,
-      nextServiceDue: baseSmu + 250,
-      urgentRepair: false,
-      urgentJobNote: "",
-      serviceHistory: [],
-      faults: [],
-      visionLink: {
-        enabled: true,
-        serialPin: item.serialNumber,
-        assetId: item.serialNumber,
-        fuelPct: fuel,
-        lowFuelAlert: fuel !== null && fuel < 30,
-        serviceDueAlert: hrs !== null && hrs >= (baseSmu + 250),
-        onlineStatus: isOnline ? "Online" : "Offline / Not reporting",
-        workingHours: hrs,
-        idleHours: 0,
-        batteryVolts: 24.5,
-        defPct: hasDef ? Math.max(0, Math.min(100, item.defLevel)) : null,
-        defReported: hasDef,
-        location: item.location || "",
-        lastKnownAddress: item.location || "",
-        lastKnownAt: item.location ? cardTs : "",
-        faultCodes: [],
-        updatedAt: cardTs,
-        hoursReportedAt: cardTs
-      }
-    };
-  }
-
-  function getMachineFuelPct(m) {
-    if (!m || typeof m !== "object") return null;
-    var vl = (m.visionLink && typeof m.visionLink === "object") ? m.visionLink : {};
-    if (vl.fuelPct !== null && vl.fuelPct !== undefined && !isNaN(Number(vl.fuelPct))) return Number(vl.fuelPct);
-    if (m.fuelLevel !== null && m.fuelLevel !== undefined && !isNaN(Number(m.fuelLevel))) return Number(m.fuelLevel);
-    if (m.fuelPct !== null && m.fuelPct !== undefined && !isNaN(Number(m.fuelPct))) return Number(m.fuelPct);
-    return null;
-  }
-
-  function decorateFleetCardsLowFuelAndAddress() {
-    document.querySelectorAll(".vl-low-fuel-inline, .vl-sync-time-row").forEach(function(el) { el.remove(); });
-    var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
-    if (!appState || !Array.isArray(appState.machines)) return;
-
-    var cards = document.querySelectorAll("#tab-content .ind-card");
-    cards.forEach(function(card) {
-      if (!card || !card.isConnected) return;
-      var openHubBtn = card.querySelector("[data-action=\"open-vehicle-hub\"]");
-      if (!openHubBtn) return;
-      var machId = openHubBtn.getAttribute("data-id") || "";
-      var mach = appState.machines.find(function(m) { return m && String(m.id) === String(machId); });
-      if (!mach) return;
-
-      var vl = mach.visionLink || {};
-      var fuelVal = getMachineFuelPct(mach);
-      var isLowFuel = (fuelVal !== null && fuelVal < 30);
-      var isUrgent = !!mach.urgentRepair;
-      var nextDue = Number(mach.nextServiceDue || (Number(mach.lastServiceSmu || 0) + Number(mach.serviceInterval || 250)));
-      var hrsNum = numOrNull(mach.smuHours != null ? mach.smuHours : vl.workingHours);
-      var isServiceDue = !isUrgent && (!!vl.serviceDueAlert || (hrsNum !== null && !isNaN(nextDue) && hrsNum >= nextDue));
-      var isOffline = !!(vl.onlineStatus && vl.onlineStatus.indexOf("Offline") !== -1);
-      var addr = isOffline ? "" : (vl.lastKnownAddress || vl.location || "");
-      var rawSyncTs = isOffline ? "" : (vl.hoursReportedAt || vl.updatedAt || "");
-      var syncLabel = formatSyncTimestamp(rawSyncTs);
-
-      if (isLowFuel) {
-        var lowFuelText = "LOW FUEL (" + fuelVal + "%)";
-        var placedOnStatusLine = false;
-        card.querySelectorAll("span, div, strong, badge-chip").forEach(function(el) {
-          if (placedOnStatusLine || !el || !el.isConnected) return;
-          var t = String(el.textContent || "").toUpperCase();
-          if ((t.indexOf("SERVICE DUE") !== -1 || t.indexOf("URGENT REPAIR") !== -1 || t.indexOf("URGENT TO-DO") !== -1) && el.children.length === 0) {
-            var tag = document.createElement("span");
-            tag.className = "vl-low-fuel-inline font-mono";
-            tag.textContent = " • " + lowFuelText;
-            tag.style.cssText = "color:#EA580C;font-weight:800;margin-left:4px;";
-            el.appendChild(tag);
-            placedOnStatusLine = true;
-          }
-        });
-      }
-
-      card.querySelectorAll(".vl-upgrade-strip").forEach(function(el) { el.remove(); });
-      if (isServiceDue || isOffline || addr || syncLabel) {
-        var strip = document.createElement("div");
-        strip.className = "vl-upgrade-strip";
-        strip.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;padding:6px 8px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:2px;font-size:11px;";
-        var leftWrap = document.createElement("div");
-        leftWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
-        if (isServiceDue) {
-          var svcBadge = document.createElement("span");
-          svcBadge.className = "font-mono";
-          svcBadge.textContent = "SERVICE DUE" + (isLowFuel ? (" • LOW FUEL (" + fuelVal + "%)") : "");
-          svcBadge.style.cssText = "background:#0284C7;color:#FFFFFF;padding:2px 6px;border-radius:2px;font-weight:800;font-size:10px;";
-          leftWrap.appendChild(svcBadge);
-        }
-        if (isOffline) {
-          var offBadge = document.createElement("span");
-          offBadge.className = "font-mono";
-          offBadge.textContent = "OFFLINE / NOT REPORTING";
-          offBadge.style.cssText = "color:#475569;font-weight:700;font-size:10px;";
-          leftWrap.appendChild(offBadge);
-        }
-        if (!isServiceDue && !isOffline && addr) {
-          var addrSpan = document.createElement("span");
-          addrSpan.className = "font-mono";
-          addrSpan.textContent = "Addr: " + addr;
-          addrSpan.style.cssText = "color:#334155;font-size:11px;";
-          leftWrap.appendChild(addrSpan);
-        }
-        if (syncLabel) {
-          var syncSpan = document.createElement("span");
-          syncSpan.className = "vl-sync-time-row font-mono";
-          syncSpan.textContent = "VL Synced: " + syncLabel;
-          syncSpan.style.cssText = "color:#0F172A;background:#E2E8F0;padding:2px 6px;border-radius:2px;font-weight:700;font-size:10px;";
-          leftWrap.appendChild(syncSpan);
-        }
-        strip.appendChild(leftWrap);
-        if (addr) {
-          var mapLink = document.createElement("a");
-          mapLink.href = "https://maps.google.com/?q=" + encodeURIComponent(addr);
-          mapLink.target = "_blank";
-          mapLink.rel = "noopener";
-          mapLink.textContent = "MAPS ↗";
-          mapLink.style.cssText = "background:#FFCD11;color:#0D1014;padding:3px 7px;border-radius:2px;font-weight:800;text-decoration:none;font-size:10px;";
-          strip.appendChild(mapLink);
-        }
-        card.appendChild(strip);
-      }
-    });
-  }
-
-  window.syncLiveVisionLinkToFleet = function(raw) {
-    if (isSyncing) return 0;
-    isSyncing = true;
-    try {
-      var incoming = normalizeLiveAssets(raw != null ? raw : window.__vlStagedAssets);
-      var map = {};
-      (window.__vlStagedAssets || []).forEach(function(x) {
-        var k = normId(x && x.serialNumber);
-        if (k) {
-          map[k] = {
-            serialNumber: String(x.serialNumber).trim().toUpperCase(),
-            engineHours: parseHoursOrNum(x.engineHours != null ? x.engineHours : x.smuHours),
-            hoursTimestamp: extractCardTimestamp(x),
-            fuelLevel: numOrNull(x.fuelLevel),
-            defLevel: numOrNull(x.defLevel),
-            location: strOrNull(x.location)
-          };
-        }
-      });
-      incoming.forEach(function(it) {
-        var k = normId(it.serialNumber);
-        map[k] = {
-          serialNumber: it.serialNumber,
-          engineHours: it.engineHours,
-          hoursTimestamp: it.hoursTimestamp || null,
-          fuelLevel: it.fuelLevel,
-          defLevel: it.defLevel,
-          location: it.location
-        };
-      });
-      var staged = Object.keys(map).map(function(k) { return map[k]; });
-      window.__vlStagedAssets = staged;
-      try { window.localStorage.setItem(PRIMARY_KEY, JSON.stringify(staged)); } catch (_) {}
-      if (incoming.length > 0) recordSnapshotHistory(staged);
-
-      var appState = (typeof window.__waynmarGetState === "function") ? window.__waynmarGetState() : ((typeof state === "object" && state) ? state : null);
-      var matched = 0, created = 0;
-      if (appState && Array.isArray(appState.machines)) {
-        var matchedKeys = {};
-        appState.machines.forEach(function(m) {
-          var ks = getMachineLookupKeys(m);
-          for (var i = 0; i < ks.length; i++) {
-            if (map[ks[i]]) {
-              matchedKeys[ks[i]] = true;
-              if (applyLiveDataToMachine(m, map[ks[i]])) matched++;
-              break;
-            }
-          }
-        });
-        Object.keys(map).forEach(function(k) {
-          if (!matchedKeys[k]) {
-            appState.machines.push(buildNewMachine(map[k]));
-            created++;
-          }
-        });
-        if (appState.visionLinkConfig && typeof appState.visionLinkConfig === "object") {
-          appState.visionLinkConfig.lastSyncAt = new Date().toISOString();
-          appState.visionLinkConfig.lastStatus = "Auto-synced " + matched + " matched, " + created + " new";
-        }
-      }
-
-      if (typeof window.__waynmarSaveState === "function") window.__waynmarSaveState();
-      if (typeof window.__waynmarRenderTab === "function") window.__waynmarRenderTab();
-      setTimeout(decorateFleetCardsLowFuelAndAddress, 40);
-
-      window.__vlHubDiag = "Synced " + matched + " matched, " + created + " created @ " + new Date().toLocaleTimeString();
-      renderHubBox();
-      if (typeof toast === "function") toast("VisionLink synced: " + matched + " matched, " + created + " created", "ok");
-      return matched + created;
-    } finally { isSyncing = false; }
-  };
-
-  window.__vlReceiveLivePayload = function(raw) { return window.syncLiveVisionLinkToFleet(raw); };
-  window.__vlDoneSync = function(raw) { return window.syncLiveVisionLinkToFleet(raw != null ? raw : window.__vlStagedAssets); };
-  window.forcePrimaryCaptureToMachines = function(list) { return window.syncLiveVisionLinkToFleet(list || window.__vlStagedAssets || []); };
-
-  function attachNativeBridgeListeners() {
-    if (listenerBound) return;
-    listenerBound = true;
-    var eventNames = ["visionlinkFeedCaptured", "vlDataCaptured", "visionLinkData", "vlDoneSync", "visionlinkDoneSync", "waynmarVlSync"];
-    eventNames.forEach(function(evName) {
-      window.addEventListener(evName, function(ev) {
-        var payload = ev && (ev.detail !== undefined ? ev.detail : (ev.payload !== undefined ? ev.payload : ev));
-        window.syncLiveVisionLinkToFleet(payload);
-      }, false);
-      document.addEventListener(evName, function(ev) {
-        var payload = ev && (ev.detail !== undefined ? ev.detail : (ev.payload !== undefined ? ev.payload : ev));
-        window.syncLiveVisionLinkToFleet(payload);
-      }, false);
-    });
-    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
-    if (pl && typeof pl.addListener === "function") {
-      ["visionlinkFeedCaptured", "vlDataCaptured", "visionLinkData", "vlDoneSync"].forEach(function(evName) {
-        try {
-          pl.addListener(evName, function(ev) {
-            var payload = ev && (ev.payload !== undefined ? ev.payload : ev);
-            window.syncLiveVisionLinkToFleet(payload);
-          });
-        } catch (_) {}
-      });
-    }
-  }
-
-  window.openVisionLinkLiveCapture = async function() {
-    attachNativeBridgeListeners();
-    var pl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VisionLinkCapture;
-    if (!pl) { window.__vlHubDiag = "VisionLinkCapture plugin missing"; renderHubBox(); return; }
-    try {
-      window.__vlHubDiag = "Opening VisionLink WebView live capture...";
-      renderHubBox();
-      if (typeof pl.openPortal === "function") {
-        var res = await pl.openPortal({ url: "https://vl.cat.com" });
-        var pRes = res && (res.payload !== undefined ? res.payload : (res.data !== undefined ? res.data : res));
-        window.syncLiveVisionLinkToFleet(pRes);
-      }
-    } catch (e) { window.__vlHubDiag = "Error: " + (e && e.message ? e.message : String(e)); renderHubBox(); }
-  };
-
-  function hideNonLiveSources() {
-    if (!document.body) return;
-    ["[data-form=\"vl-import-payload\"]", "[data-action=\"vl-simulate-ping\"]", "[data-action=\"vl-save-endpoint\"]", "[data-action=\"vl-fetch-api\"]", "input[type=\"file\"]"].forEach(function(sel) {
-      document.querySelectorAll(sel).forEach(function(el) { if (el && el.isConnected) el.classList.add("vl-hidden-source"); });
-    });
-  }
-
-  function mountOrUpdateHubBox() {
-    if (!document.body) return;
-    attachNativeBridgeListeners();
-    hideNonLiveSources();
-    decorateFleetCardsLowFuelAndAddress();
-    if (!document.getElementById("vl-hub-live-box")) {
-      var bodyEl = document.getElementById("modal-body");
-      var host = bodyEl || (document.querySelector("[data-action=\"vl-simulate-ping\"]") ? document.querySelector("[data-action=\"vl-simulate-ping\"]").parentElement : null);
-      var mTitle = document.getElementById("modal-title");
-        var mTitleTxt = (mTitle && mTitle.textContent) || ""; var isVlHubModal = /visionlink.*hub/i.test(mTitleTxt) && !/vehicle\s+hub/i.test(mTitleTxt);
-        if (!isVlHubModal) { var staleBox = document.getElementById("vl-hub-live-box"); if (staleBox) staleBox.remove(); }
-        if (host && host.isConnected && isVlHubModal) {
-        var box = document.createElement("div");
-        box.id = "vl-hub-live-box";
-        box.innerHTML = "<button id=\"vl-hub-live-open-btn\" type=\"button\">OPEN VISIONLINK WEBVIEW LIVE CAPTURE</button><button id=\"vl-hub-live-sync-btn\" type=\"button\">SYNC STAGED LIVE DATA TO MACHINES</button><div id=\"vl-hub-live-status\"></div><div id=\"vl-hub-live-history\"></div><pre id=\"vl-hub-live-json\">[]</pre>";
-        host.insertBefore(box, host.firstChild);
-      }
-    }
-    renderHubBox();
-  }
-
-  function renderHubBox() {
-    var st = document.getElementById("vl-hub-live-status");
-    var hs = document.getElementById("vl-hub-live-history");
-    var jn = document.getElementById("vl-hub-live-json");
-    var list = window.__vlStagedAssets || [];
-    var hist = window.__vlCaptureHistory || [];
-    if (st) {
-      var lines = [window.__vlHubDiag];
-      list.forEach(function(it) {
-        var hTxt = it.engineHours != null ? (it.engineHours + " hrs") : "Not reporting";
-        var fTxt = it.fuelLevel != null ? (it.fuelLevel + "%") : "Not reporting";
-        var aTxt = it.location || "Not reporting";
-        var tTxt = it.hoursTimestamp ? (" | Card Time: " + it.hoursTimestamp) : "";
-        lines.push(it.serialNumber + " | Hours: " + hTxt + tTxt + " | Fuel: " + fTxt + " | Address: " + aTxt);
-      });
-      st.textContent = lines.join("\n");
-    }
-    if (hs) {
-      if (hist.length) {
-        hs.innerHTML = "<div style=\"margin-top:8px;font-weight:700;color:#FFCD11;font-size:11px;\">RECENT SNAPSHOTS (TAP TO RE-APPLY):</div>" +
-          hist.map(function(s, idx) {
-            return "<button type=\"button\" class=\"vl-hist-restore-btn\" data-hist-idx=\"" + idx + "\" style=\"display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px;background:#161C24;color:#E2E8F0;border:1px solid #334155;border-radius:2px;font-size:10px;cursor:pointer;\">Snapshot #" + (idx + 1) + " • " + (s.timeLabel || s.capturedAt) + " (" + (s.assets ? s.assets.length : 0) + " assets)</button>";
-          }).join("");
-      } else {
-        hs.innerHTML = "";
-      }
-    }
-    if (jn) jn.textContent = JSON.stringify(list, null, 2);
-  }
-
-  document.addEventListener("click", function(ev) {
-    var rawT = ev && ev.target;
-    var histBtn = (rawT && typeof rawT.closest === "function") ? rawT.closest(".vl-hist-restore-btn") : null;
-    if (histBtn) {
-      ev.preventDefault();
-      var idx = parseInt(histBtn.getAttribute("data-hist-idx"), 10);
-      var snap = (window.__vlCaptureHistory || [])[idx];
-      if (snap && Array.isArray(snap.assets)) {
-        window.syncLiveVisionLinkToFleet(snap.assets);
-      }
-      return;
-    }
-    var el = (rawT && typeof rawT.closest === "function") ? rawT.closest("button, [data-action]") : null;
-    if (el && typeof el.getAttribute === "function") {
-      if (el.id === "vl-hub-live-open-btn") { ev.preventDefault(); window.openVisionLinkLiveCapture(); return; }
-      if (el.id === "vl-hub-live-sync-btn") { ev.preventDefault(); window.syncLiveVisionLinkToFleet(); return; }
-      var act = el.getAttribute("data-action") || "";
-      if (act === "open-visionlink-hub") {
-        setTimeout(mountOrUpdateHubBox, 60);
-        setTimeout(mountOrUpdateHubBox, 250);
-      }
-    }
-  }, false);
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function() { setTimeout(mountOrUpdateHubBox, 150); });
-  else setTimeout(mountOrUpdateHubBox, 150);
-})();
-</script>
-
-
-
-<script id="waynmar-download-latest-stable">
-(function() {
-  if (window.__waynmarDownloadLatestStable) return;
-  window.__waynmarDownloadLatestStable = true;
-
-  var APK_URL = "./waynmar-ops.apk";
-
-  function startApkDownload() {
-    var a = document.createElement("a");
-    a.href = APK_URL;
-    a.setAttribute("download", "waynmar-ops.apk");
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() {
-      if (a && a.parentNode) a.parentNode.removeChild(a);
-    }, 500);
-  }
-
-  function relabelQrControls() {
-    var nodes = document.querySelectorAll("button, a, [data-action]");
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!el || !el.isConnected) continue;
-      var act = String(el.getAttribute("data-action") || "").toLowerCase();
-      var txt = (el.innerText || el.textContent || "").trim().toUpperCase();
-      if (txt === "SYNC QR" || txt === "SCAN QR" || (act.indexOf("qr") !== -1 && /SYNC|SCAN|QR/i.test(txt))) {
-        if (txt !== "DOWNLOAD LATEST STABLE") {
-          el.textContent = "DOWNLOAD LATEST STABLE";
-        }
-        el.setAttribute("data-wcy-dl-stable", "1");
-      }
-    }
-  }
-
-  document.addEventListener("click", function(ev) {
-    var target = ev.target && ev.target.closest ? ev.target.closest("button, a, [data-action]") : null;
-    if (!target) return;
-    var act = String(target.getAttribute("data-action") || "").toLowerCase();
-    var txt = (target.innerText || target.textContent || "").trim().toUpperCase();
-    if (target.getAttribute("data-wcy-dl-stable") === "1" || txt === "DOWNLOAD LATEST STABLE" || txt === "SYNC QR" || txt === "SCAN QR" || act.indexOf("qr") !== -1) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-      startApkDownload();
-    }
-  }, true);
-
-  setInterval(relabelQrControls, 250);
-  if (document.readyState !== "loading") relabelQrControls();
-  else document.addEventListener("DOMContentLoaded", relabelQrControls);
-})();
-</script>
-
-
-
-
-
-
-
 </body>
 </html>
