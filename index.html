@@ -7863,12 +7863,13 @@ setTimeout(function(){
 </script>
 
 
-<script id="waynmar-ops-v26">
-(function() {
-  if (window.__waynmarOpsV26) return;
-  window.__waynmarOpsV26 = true;
 
-  var lastNotifSignature = "";
+<script id="waynmar-ops-v27">
+(function() {
+  if (window.__waynmarOpsV27) return;
+  window.__waynmarOpsV27 = true;
+
+  var prevNotifSig = "";
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function(m) {
@@ -7880,81 +7881,65 @@ setTimeout(function(){
     return String(s == null ? "" : s).trim().toLowerCase();
   }
 
-  function getAppState() {
+  function getStateObj() {
     if (typeof state === "object" && state) return state;
     if (window.state && typeof window.state === "object") return window.state;
     return null;
   }
 
-  function getSignedInUser(st) {
+  function getCurrentUser(st) {
     if (!st || typeof st !== "object") return null;
-    var users = Array.isArray(st.users) ? st.users : (Array.isArray(st.employees) ? st.employees : []);
     var uid = "";
     if (typeof currentUserId !== "undefined" && currentUserId) uid = String(currentUserId);
     else if (st.currentUserId) uid = String(st.currentUserId);
     else if (st.activeUserId) uid = String(st.activeUserId);
     else if (st.currentUser && st.currentUser.id) uid = String(st.currentUser.id);
-    else if (st.loggedInUserId) uid = String(st.loggedInUserId);
 
-    if (uid) {
-      var found = users.find(function(u) { return u && String(u.id) === uid; });
-      if (found) return found;
-      return { id: uid };
-    }
-    if (st.currentUser && typeof st.currentUser === "object") return st.currentUser;
-    return null;
+    if (!uid) return null;
+    var list = Array.isArray(st.users) ? st.users : (Array.isArray(st.employees) ? st.employees : []);
+    var u = list.find(function(x) { return x && String(x.id) === uid; });
+    return u || { id: uid };
   }
 
-  function getSignedInUserShift(st) {
-    var user = getSignedInUser(st);
+  function getUserActiveShift(st, user) {
     if (!st || !user || !user.id) return null;
     var uid = String(user.id);
 
-    var shiftsMap = st.activeShifts || st.clockedInUsers || null;
-    if (shiftsMap && typeof shiftsMap === "object" && !Array.isArray(shiftsMap)) {
-      var direct = shiftsMap[uid];
-      if (direct && (direct.clockInAt || direct.startTime) && !direct.clockOutAt && !direct.endTime) {
-        return direct;
+    if (st.activeShifts && typeof st.activeShifts === "object") {
+      var sh = st.activeShifts[uid];
+      if (sh && (sh.clockInAt || sh.startTime) && !sh.clockOutAt && !sh.endTime) {
+        return sh;
       }
     }
-
-    if (Array.isArray(st.shiftLogs)) {
-      var openLog = st.shiftLogs.find(function(s) {
-        return s && String(s.userId || s.employeeId || "") === uid &&
-          (s.clockInAt || s.startTime) && !s.clockOutAt && !s.endTime;
-      });
-      if (openLog) return openLog;
+    if (Array.isArray(st.shifts)) {
+      for (var i = st.shifts.length - 1; i >= 0; i--) {
+        var s = st.shifts[i];
+        if (s && String(s.userId || s.employeeId || "") === uid && (s.clockInAt || s.startTime) && !s.clockOutAt && !s.endTime) {
+          return s;
+        }
+      }
     }
-
     return null;
   }
 
-  function isShiftOnLunch(sh) {
-    if (!sh || typeof sh !== "object") return false;
-    return !!(
-      sh.onBreak || sh.onLunch || sh.lunch || sh.inLunch ||
-      sh.breakStartedAt || sh.lunchStartedAt || sh.breakStartAt || sh.lunchStartAt
-    );
-  }
-
-  function syncActiveUserNotification(force) {
+  function enforceStrictUserShiftNotif(force) {
     var bridge = window.WaynmarNotifBridge;
     if (!bridge || typeof bridge.setShiftClockedOn !== "function") return;
 
-    var st = getAppState();
-    var user = getSignedInUser(st);
-    var sh = (user && user.id) ? getSignedInUserShift(st) : null;
+    var st = getStateObj();
+    var user = getCurrentUser(st);
+    var sh = (st && user) ? getUserActiveShift(st, user) : null;
 
     if (!sh) {
-      var offSig = "OFF|" + (user && user.id ? String(user.id) : "NONE");
-      if (force || offSig !== lastNotifSignature) {
-        lastNotifSignature = offSig;
+      var offSig = "OFF|" + (user && user.id ? user.id : "NOUSER");
+      if (force || offSig !== prevNotifSig) {
+        prevNotifSig = offSig;
         try { bridge.setShiftClockedOn(false, ""); } catch (_) {}
       }
       return;
     }
 
-    var onLunch = isShiftOnLunch(sh);
+    var onLunch = !!(sh.onBreak || sh.onLunch || sh.lunch || sh.breakStartAt || sh.lunchStartAt);
     var ts = Number(sh.clockInAt || sh.startTime || Date.now());
     var details = onLunch ? "On Lunch" : "Clocked On";
     if (user && user.name) details += " • " + user.name;
@@ -7965,280 +7950,233 @@ setTimeout(function(){
     else if (machLabel) details += " • " + machLabel;
 
     var onSig = "ON|" + String(user.id) + "|" + ts + "|" + (onLunch ? "LUNCH" : "WORK") + "|" + details;
-    if (force || onSig !== lastNotifSignature) {
-      lastNotifSignature = onSig;
+    if (force || onSig !== prevNotifSig) {
+      prevNotifSig = onSig;
       try { bridge.setShiftClockedOn(true, details); } catch (_) {}
     }
   }
 
-  function openJobHubById(jobId) {
-    if (!jobId) return;
-    if (typeof openJobHubModal === "function") {
-      openJobHubModal(jobId);
-      return;
-    }
-    var targetBtn = document.querySelector('[data-action="open-job-hub"][data-id="' + jobId + '"]') ||
-                      document.querySelector('[data-action="job-hub"][data-id="' + jobId + '"]') ||
-                      document.querySelector('[data-id="' + jobId + '"]');
-    if (targetBtn && targetBtn.getAttribute("data-wcy-job-link") !== "1") {
-      targetBtn.click();
-    }
-  }
-
-  function getJobsForClient(st, clientTitle) {
+  function matchJobsForClient(st, modalTitle) {
     if (!st || !Array.isArray(st.jobs)) return [];
-    var cleanTitle = norm(clientTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, ""));
-    var matchedClient = null;
+    var rawClient = modalTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, "").trim();
+    var cNorm = norm(rawClient);
+    var firstToken = norm(rawClient.split(/[&,]/)[0]);
+
+    var cObj = null;
     if (Array.isArray(st.clients)) {
-      matchedClient = st.clients.find(function(c) {
-        return c && norm(c.name || c.title || c.company) === cleanTitle;
+      cObj = st.clients.find(function(c) {
+        return c && norm(c.name || c.title || c.company) === cNorm;
       }) || null;
     }
-    var clientId = matchedClient ? norm(matchedClient.id) : "";
+    var cId = cObj ? norm(cObj.id) : "";
 
     return st.jobs.filter(function(j) {
       if (!j || typeof j !== "object") return false;
       var jCid = norm(j.clientId);
       var jCname = norm(j.clientName || j.client || j.company);
-      if (clientId && jCid && jCid === clientId) return true;
-      if (cleanTitle && jCname && (jCname === cleanTitle || jCname.indexOf(cleanTitle) !== -1 || cleanTitle.indexOf(jCname) !== -1)) {
+      var jTitle = norm(j.title || j.name || "");
+      if (cId && jCid && jCid === cId) return true;
+      if (cNorm && jCname && (jCname === cNorm || jCname.indexOf(cNorm) !== -1 || cNorm.indexOf(jCname) !== -1)) return true;
+      if (firstToken && firstToken.length >= 4 && ((jCname && jCname.indexOf(firstToken) !== -1) || (jTitle && jTitle.indexOf(firstToken) !== -1))) {
         return true;
       }
       return false;
     });
   }
 
-  function classifyJobStatus(statusVal) {
-    var s = norm(statusVal || "active");
-    if (s === "completed" || s === "complete" || s === "done" || s === "closed" || s === "finished") {
-      return "completed";
-    }
-    if (s === "waiting" || s === "pending" || s === "on_hold" || s === "on hold" || s === "queued" || s === "scheduled") {
-      return "waiting";
-    }
+  function bucketStatus(s) {
+    var v = norm(s || "active");
+    if (v === "completed" || v === "complete" || v === "done" || v === "closed" || v === "finished") return "completed";
+    if (v === "waiting" || v === "pending" || v === "on_hold" || v === "on hold" || v === "scheduled" || v === "queued") return "waiting";
     return "active";
   }
 
-  function renderClientHubJobs() {
-    var st = getAppState();
+  function triggerJobHub(jobId) {
+    if (!jobId) return;
+    if (typeof openJobHubModal === "function") {
+      openJobHubModal(jobId);
+      return;
+    }
+    var el = document.querySelector('[data-action="open-job-hub"][data-id="' + jobId + '"]') ||
+             document.querySelector('[data-action="job-hub"][data-id="' + jobId + '"]') ||
+             document.querySelector('[data-id="' + jobId + '"]');
+    if (el && el.getAttribute("data-wcy-job-btn") !== "1") el.click();
+  }
+
+  function syncClientHubJobs() {
+    var st = getStateObj();
     if (!st) return;
 
-    var headings = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
-    headings.forEach(function(hEl) {
-      if (!hEl || !hEl.isConnected) return;
-      var txt = (hEl.innerText || hEl.textContent || "").trim();
-      if (!/^LINKED JOBS\s*\(\d+\)$/i.test(txt)) return;
-
-      var parent = hEl.parentElement;
+    var nodes = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
+    nodes.forEach(function(h) {
+      if (!h || !h.isConnected) return;
+      var t = (h.innerText || h.textContent || "").trim();
+      if (!/^LINKED JOBS\s*\(\d+\)$/i.test(t)) return;
+      var parent = h.parentElement;
       if (!parent) return;
 
       var modal = parent.closest('[role="dialog"], .modal, .wchub-modal') || document.body;
       var titleEl = modal.querySelector("#wchub-title, .wchub-hdr span, .wchub-hdr div, h2, h3");
-      var modalTitle = titleEl ? (titleEl.innerText || titleEl.textContent || "").trim() : "";
+      var mTitle = titleEl ? (titleEl.innerText || titleEl.textContent || "").trim() : "";
 
-      var jobs = getJobsForClient(st, modalTitle);
-      var activeList = jobs.filter(function(j) { return classifyJobStatus(j.status) === "active"; });
-      var waitingList = jobs.filter(function(j) { return classifyJobStatus(j.status) === "waiting"; });
-      var completedList = jobs.filter(function(j) { return classifyJobStatus(j.status) === "completed"; });
+      var jobs = matchJobsForClient(st, mTitle);
+      var activeJ = jobs.filter(function(j) { return bucketStatus(j.status) === "active"; });
+      var waitingJ = jobs.filter(function(j) { return bucketStatus(j.status) === "waiting"; });
+      var completedJ = jobs.filter(function(j) { return bucketStatus(j.status) === "completed"; });
 
-      var nextLabel = "LINKED JOBS (" + jobs.length + ")";
-      if (hEl.textContent !== nextLabel) hEl.textContent = nextLabel;
+      var headerStr = "LINKED JOBS (" + jobs.length + ")";
+      if (h.textContent !== headerStr) h.textContent = headerStr;
 
-      var sig = modalTitle + "|" + jobs.map(function(j) { return String(j.id || "") + ":" + String(j.status || ""); }).join(",");
-      var existing = parent.querySelector("[data-wcy-client-jobs-panel='1']");
+      var sig = mTitle + "|" + jobs.map(function(j) { return String(j.id || "") + ":" + String(j.status || ""); }).join(",");
+      var existing = parent.querySelector("[data-wcy-jobs-box='1']");
       if (existing && existing.getAttribute("data-wcy-sig") === sig) return;
 
-      // Remove stale "No linked jobs." or old injected panel
       Array.from(parent.children).forEach(function(ch) {
-        if (ch === hEl) return;
-        if (ch.getAttribute("data-wcy-client-jobs-panel") === "1" || /No linked jobs\./i.test(ch.textContent || "")) {
+        if (ch === h) return;
+        if (ch.getAttribute("data-wcy-jobs-box") === "1" || /No linked jobs\./i.test(ch.textContent || "")) {
           ch.remove();
         }
       });
 
-      var panel = document.createElement("div");
-      panel.setAttribute("data-wcy-client-jobs-panel", "1");
-      panel.setAttribute("data-wcy-sig", sig);
-      panel.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:6px;";
+      var box = document.createElement("div");
+      box.setAttribute("data-wcy-jobs-box", "1");
+      box.setAttribute("data-wcy-sig", sig);
+      box.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:6px;";
 
-      var sections = [
-        { title: "ACTIVE JOBS", items: activeList, btnBg: "#0099B8", btnCol: "#FFFFFF" },
-        { title: "WAITING JOBS", items: waitingList, btnBg: "#FFCD11", btnCol: "#0D1014" },
-        { title: "COMPLETED JOBS", items: completedList, btnBg: "#334155", btnCol: "#FFFFFF" }
+      var groups = [
+        { label: "ACTIVE JOBS", items: activeJ, bg: "#0099B8", fg: "#FFFFFF" },
+        { label: "WAITING JOBS", items: waitingJ, bg: "#FFCD11", fg: "#0D1014" },
+        { label: "COMPLETED JOBS", items: completedJ, bg: "#334155", fg: "#FFFFFF" }
       ];
 
-      sections.forEach(function(sec) {
-        var box = document.createElement("div");
-        box.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
-        var html = "<div style='font-size:10px;font-weight:900;color:#0D1014;letter-spacing:0.5px;margin-bottom:6px;'>" +
-          esc(sec.title) + " (" + sec.items.length + ")</div>";
-
-        if (!sec.items.length) {
-          html += "<div style='font-size:11px;color:#64748B;'>None</div>";
+      groups.forEach(function(g) {
+        var sec = document.createElement("div");
+        sec.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
+        var inner = "<div style='font-size:10px;font-weight:900;color:#0D1014;letter-spacing:0.5px;margin-bottom:6px;'>" +
+          esc(g.label) + " (" + g.items.length + ")</div>";
+        if (!g.items.length) {
+          inner += "<div style='font-size:11px;color:#64748B;'>None</div>";
         } else {
-          html += sec.items.map(function(job) {
-            var jTitle = job.title || job.name || job.jobTitle || ("Job #" + (job.id || ""));
-            var jLoc = job.location || job.site || job.address || "";
+          inner += g.items.map(function(job) {
+            var jName = job.title || job.name || job.jobTitle || ("Job #" + (job.id || ""));
+            var jSite = job.location || job.site || job.address || "";
             return "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:2px;margin-bottom:5px;'>" +
               "<div style='min-width:0;'>" +
-                "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(jTitle) + "</div>" +
-                (jLoc ? "<div style='font-size:10px;color:#475569;'>" + esc(jLoc) + "</div>" : "") +
+                "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(jName) + "</div>" +
+                (jSite ? "<div style='font-size:10px;color:#475569;'>" + esc(jSite) + "</div>" : "") +
               "</div>" +
-              "<button type='button' data-wcy-job-link='1' data-job-id='" + esc(job.id || "") + "' " +
-                "style='flex-shrink:0;padding:5px 9px;background:" + sec.btnBg + ";color:" + sec.btnCol + ";border:1px solid #0D1014;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>OPEN HUB</button>" +
+              "<button type='button' data-wcy-job-btn='1' data-job-id='" + esc(job.id || "") + "' " +
+                "style='flex-shrink:0;padding:5px 9px;background:" + g.bg + ";color:" + g.fg + ";border:1px solid #0D1014;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>JOB HUB</button>" +
             "</div>";
           }).join("");
         }
-
-        box.innerHTML = html;
-        panel.appendChild(box);
+        sec.innerHTML = inner;
+        box.appendChild(sec);
       });
 
-      panel.querySelectorAll("[data-wcy-job-link='1']").forEach(function(btn) {
-        btn.addEventListener("click", function(ev) {
+      box.querySelectorAll("[data-wcy-job-btn='1']").forEach(function(b) {
+        b.addEventListener("click", function(ev) {
           ev.preventDefault();
           ev.stopPropagation();
-          openJobHubById(btn.getAttribute("data-job-id") || "");
+          triggerJobHub(b.getAttribute("data-job-id") || "");
         });
       });
 
-      parent.appendChild(panel);
+      parent.appendChild(box);
     });
   }
 
-  function computeNetHoursWithLunch(startMs, endMs, breakMins) {
-    if (!startMs || !endMs || endMs <= startMs) return 0;
-    var grossHrs = (endMs - startMs) / 3600000;
-    var lunchHrs = Math.max(0, Number(breakMins || 0)) / 60;
-    return Math.max(0, Number((grossHrs - lunchHrs).toFixed(2)));
+  function calcDailyNetHrs(inMs, outMs, breakMins) {
+    if (!inMs || !outMs || outMs <= inMs) return 0;
+    var hrs = ((outMs - inMs) / 3600000) - (Math.max(0, Number(breakMins || 0)) / 60);
+    return Math.max(0, Number(hrs.toFixed(2)));
   }
 
-  function applyDirectShiftEditAndBadges() {
-    var st = getAppState();
+  function syncShiftEditsAndBadges() {
+    var st = getStateObj();
     if (!st || !Array.isArray(st.shiftLogs)) return;
 
-    // Ensure every edited shift log has recalculated netHours minus breakMins and originalTimeRef
-    var changedAny = false;
+    var mutated = false;
     st.shiftLogs.forEach(function(sl) {
       if (!sl || typeof sl !== "object") return;
+      if (sl.pendingEdit) {
+        if (!sl.originalClockInAt && sl.clockInAt) sl.originalClockInAt = sl.clockInAt;
+        if (!sl.originalClockOutAt && sl.clockOutAt) sl.originalClockOutAt = sl.clockOutAt;
+        if (sl.pendingEdit.clockInAt) sl.clockInAt = sl.pendingEdit.clockInAt;
+        if (sl.pendingEdit.clockOutAt) sl.clockOutAt = sl.pendingEdit.clockOutAt;
+        if (sl.pendingEdit.breakMins != null) sl.breakMins = sl.pendingEdit.breakMins;
+        delete sl.pendingEdit;
+        sl.edited = true;
+        mutated = true;
+      }
       var inMs = Number(sl.clockInAt || 0);
       var outMs = Number(sl.clockOutAt || 0);
-      var brk = Number(sl.breakMins != null ? sl.breakMins : (sl.lunchMins != null ? sl.lunchMins : 0));
+      var brk = Number(sl.breakMins != null ? sl.breakMins : 0);
       if (inMs > 0 && outMs > inMs) {
-        var calcNet = computeNetHoursWithLunch(inMs, outMs, brk);
-        if (sl.edited && typeof sl.netHours === "number" && Math.abs(sl.netHours - calcNet) > 0.001) {
-          sl.netHours = calcNet;
-          changedAny = true;
+        var net = calcDailyNetHrs(inMs, outMs, brk);
+        if (sl.edited && typeof sl.netHours === "number" && Math.abs(sl.netHours - net) > 0.001) {
+          sl.netHours = net;
+          mutated = true;
         }
       }
     });
-
-    if (changedAny && typeof saveAppState === "function") {
+    if (mutated && typeof saveAppState === "function") {
       try { saveAppState(); } catch (_) {}
     }
 
-    // Add green "Edited" badge + original time reference next to edited shifts if not already present
-    var editedLogs = st.shiftLogs.filter(function(sl) { return sl && sl.edited; });
-    if (!editedLogs.length) return;
+    var edited = st.shiftLogs.filter(function(sl) { return sl && sl.edited; });
+    if (!edited.length) return;
 
-    var cards = Array.from(document.querySelectorAll("div, tr, li"));
-    editedLogs.forEach(function(sl) {
-      var origStart = sl.originalStartTime || sl.origStartTime || "";
-      var origEnd = sl.originalEndTime || sl.origEndTime || "";
-      var origInMs = Number(sl.originalClockInAt || 0);
-      var origOutMs = Number(sl.originalClockOutAt || 0);
-      if (!origStart && origInMs > 0) {
-        origStart = new Date(origInMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-      }
-      if (!origEnd && origOutMs > 0) {
-        origEnd = new Date(origOutMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-      }
-      var origRef = (origStart || origEnd)
-        ? ("Orig: " + (origStart || "?") + (origEnd ? (" – " + origEnd) : ""))
-        : "Edited shift";
+    var rows = Array.from(document.querySelectorAll("div, tr, li"));
+    edited.forEach(function(sl) {
+      var dStr = String(sl.date || "").trim();
+      if (!dStr) return;
+      var oIn = Number(sl.originalClockInAt || 0);
+      var oOut = Number(sl.originalClockOutAt || 0);
+      var oStart = sl.originalStartTime || (oIn ? new Date(oIn).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+      var oEnd = sl.originalEndTime || (oOut ? new Date(oOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+      var refText = "EDITED" + ((oStart || oEnd) ? (" • Orig: " + (oStart || "?") + (oEnd ? ("–" + oEnd) : "")) : "");
 
-      var dateStr = String(sl.date || "").trim();
-      if (!dateStr) return;
-
-      var matchCard = cards.find(function(el) {
+      var target = rows.find(function(el) {
         if (!el || !el.isConnected || el.children.length > 14) return false;
-        var t = el.innerText || el.textContent || "";
-        return t.indexOf(dateStr) !== -1 && /hrs|hr|lunch|clock/i.test(t) && !el.querySelector("[data-wcy-edited-badge='1']");
+        var txt = el.innerText || el.textContent || "";
+        return txt.indexOf(dStr) !== -1 && /hrs|hr|lunch|clock/i.test(txt) && !el.querySelector("[data-wcy-edited-tag='1']");
       });
-
-      if (matchCard) {
-        var badge = document.createElement("span");
-        badge.setAttribute("data-wcy-edited-badge", "1");
-        badge.style.cssText =
-          "display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:2px 7px;" +
+      if (target) {
+        var tag = document.createElement("span");
+        tag.setAttribute("data-wcy-edited-tag", "1");
+        tag.style.cssText =
+          "display:inline-flex;align-items:center;margin-left:6px;padding:2px 7px;" +
           "background:#16A34A;color:#FFFFFF;border-radius:2px;font-size:10px;font-weight:900;";
-        badge.textContent = "EDITED • " + origRef;
-        matchCard.appendChild(badge);
+        tag.textContent = refText;
+        target.appendChild(tag);
       }
     });
   }
 
-  // Intercept shift edit form submissions so they save directly without pending admin approval
-  document.addEventListener("submit", function(ev) {
-    var form = ev.target;
-    if (!form || !form.matches) return;
-    var fType = String(form.getAttribute("data-form") || "").toLowerCase();
-    if (fType.indexOf("shift") !== -1 || fType.indexOf("edit") !== -1) {
-      setTimeout(function() {
-        var st = getAppState();
-        if (st && Array.isArray(st.shiftLogs)) {
-          st.shiftLogs.forEach(function(sl) {
-            if (!sl) return;
-            if (sl.pendingEdit) {
-              if (!sl.originalClockInAt && sl.clockInAt) sl.originalClockInAt = sl.clockInAt;
-              if (!sl.originalClockOutAt && sl.clockOutAt) sl.originalClockOutAt = sl.clockOutAt;
-              if (sl.pendingEdit.clockInAt) sl.clockInAt = sl.pendingEdit.clockInAt;
-              if (sl.pendingEdit.clockOutAt) sl.clockOutAt = sl.pendingEdit.clockOutAt;
-              if (sl.pendingEdit.breakMins != null) sl.breakMins = sl.pendingEdit.breakMins;
-              delete sl.pendingEdit;
-              sl.edited = true;
-            }
-            var inMs = Number(sl.clockInAt || 0);
-            var outMs = Number(sl.clockOutAt || 0);
-            var brk = Number(sl.breakMins != null ? sl.breakMins : 0);
-            if (inMs > 0 && outMs > inMs) {
-              sl.netHours = computeNetHoursWithLunch(inMs, outMs, brk);
-            }
-          });
-          if (typeof saveAppState === "function") {
-            try { saveAppState(); } catch (_) {}
-          }
-        }
-        applyDirectShiftEditAndBadges();
-        syncActiveUserNotification(true);
-      }, 60);
-    }
-  }, true);
-
-  // Sync notification & client hub immediately on click/change events (clock on/off, lunch, sign-in/out)
   document.addEventListener("click", function() {
     setTimeout(function() {
-      syncActiveUserNotification(false);
-      renderClientHubJobs();
-      applyDirectShiftEditAndBadges();
+      enforceStrictUserShiftNotif(false);
+      syncClientHubJobs();
+      syncShiftEditsAndBadges();
     }, 80);
   }, true);
 
   setInterval(function() {
-    syncActiveUserNotification(false);
-    renderClientHubJobs();
-    applyDirectShiftEditAndBadges();
+    enforceStrictUserShiftNotif(false);
+    syncClientHubJobs();
+    syncShiftEditsAndBadges();
   }, 600);
 
   if (document.readyState !== "loading") {
-    syncActiveUserNotification(true);
-    renderClientHubJobs();
-    applyDirectShiftEditAndBadges();
+    enforceStrictUserShiftNotif(true);
+    syncClientHubJobs();
+    syncShiftEditsAndBadges();
   } else {
     document.addEventListener("DOMContentLoaded", function() {
-      syncActiveUserNotification(true);
-      renderClientHubJobs();
-      applyDirectShiftEditAndBadges();
+      enforceStrictUserShiftNotif(true);
+      syncClientHubJobs();
+      syncShiftEditsAndBadges();
     });
   }
 })();
