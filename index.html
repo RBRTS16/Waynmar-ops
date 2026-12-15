@@ -1739,7 +1739,7 @@
         }
 
         html += '<select id="clock-machine-select-box" data-change="clock-machine" class="ind-input" style="width:100%;padding:11px;font-size:15px;">' +
-          state.machines.map(function (m) {
+          state.machines.filter(function (m) { return !m.nonClockable; }).map(function (m) {
             var catObj = getCategoryObj(m.categoryId);
             return '<option value="' + esc(m.id) + '"' + (selectedMachineForClock === m.id ? ' selected' : '') + '>' +
               esc(m.fleetNo) + ' — ' + esc(m.make || '') + ' ' + esc(m.model) + (catObj ? ' [' + esc(catObj.name) + ']' : '') +
