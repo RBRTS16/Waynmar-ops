@@ -6678,12 +6678,25 @@ setTimeout(function(){
           ev.stopPropagation();
           var jid = jbtn.getAttribute("data-jid") || "";
           if (!jid) return;
+          var wcov = document.getElementById("wchub-overlay");
+          if (wcov) wcov.style.display = "none";
           if (typeof openJobHubModal === "function") {
             openJobHubModal(jid);
           } else {
             var orig = document.querySelector('[data-action="open-job-hub"][data-id="' + jid + '"]');
             if (orig && !orig.classList.contains("wcy-jh-jump")) orig.click();
           }
+          setTimeout(function() {
+            document.querySelectorAll("[id*='job-hub' i], [id*='jobhub' i], .modal-backdrop, .modal, [role='dialog']").forEach(function(m) {
+              if (m && m.id !== "wchub-overlay") {
+                var cs = window.getComputedStyle ? window.getComputedStyle(m) : null;
+                if (cs && (cs.position === "fixed" || cs.position === "absolute")) {
+                  m.style.zIndex = "20005";
+                  if (cs.display === "none") m.style.display = "flex";
+                }
+              }
+            });
+          }, 30);
         });
       });
 
