@@ -7861,5 +7861,235 @@ setTimeout(function(){
   else document.addEventListener("DOMContentLoaded", relabelQrControls);
 })();
 </script>
+
+<script id="waynmar-client-jobs-notif-v25">
+(function() {
+  if (window.__waynmarClientJobsNotifV25) return;
+  window.__waynmarClientJobsNotifV25 = true;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(m) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
+    });
+  }
+
+  function norm(s) {
+    return String(s == null ? "" : s).trim().toLowerCase();
+  }
+
+  function getRootState() {
+    if (typeof state === "object" && state) return state;
+    if (window.appState && typeof window.appState === "object") return window.appState;
+    for (var i = 0; i < localStorage.length; i++) {
+      try {
+        var raw = localStorage.getItem(localStorage.key(i));
+        if (raw && raw[0] === "{") {
+          var p = JSON.parse(raw);
+          if (p && Array.isArray(p.jobs)) return p;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function getActiveUserId(st) {
+    if (!st || typeof st !== "object") return "";
+    if (st.currentUser && st.currentUser.id) return String(st.currentUser.id);
+    if (typeof currentUserId !== "undefined" && currentUserId) return String(currentUserId);
+    if (st.activeUserId) return String(st.activeUserId);
+    return "";
+  }
+
+  function getCurrentUserShift(st) {
+    if (!st || typeof st !== "object") return null;
+    var uid = getActiveUserId(st);
+    if (!uid) return null;
+    var shiftsObj = st.activeShifts || st.shifts || null;
+    if (shiftsObj && typeof shiftsObj === "object") {
+      if (shiftsObj[uid] && (shiftsObj[uid].clockInAt || shiftsObj[uid].startTime)) return shiftsObj[uid];
+      if (Array.isArray(shiftsObj)) {
+        var hit = shiftsObj.find(function(s) {
+          return s && String(s.userId || s.employeeId || "") === uid && (s.clockInAt || s.startTime) && !s.clockOutAt && !s.endTime;
+        });
+        if (hit) return hit;
+      }
+    }
+    if (Array.isArray(st.shiftLogs)) {
+      var openLog = st.shiftLogs.find(function(s) {
+        return s && String(s.userId || s.employeeId || "") === uid && (s.clockInAt || s.startTime) && !s.clockOutAt && !s.endTime;
+      });
+      if (openLog) return openLog;
+    }
+    return null;
+  }
+
+  function syncUserScopedNotif() {
+    var st = getRootState();
+    var bridge = window.WaynmarNotifBridge;
+    var sh = getCurrentUserShift(st);
+
+    if (!sh) {
+      if (bridge && typeof bridge.setShiftClockedOn === "function") {
+        try { bridge.setShiftClockedOn(false, ""); } catch (_) {}
+      }
+      return;
+    }
+
+    var onLunch = !!(sh.onBreak || sh.onLunch || sh.lunch || sh.lunchStartAt || sh.breakStartAt);
+    var label = onLunch ? "On Lunch" : "Clocked On";
+    if (bridge && typeof bridge.setShiftClockedOn === "function") {
+      try { bridge.setShiftClockedOn(true, label); } catch (_) {}
+    }
+  }
+
+  function findClientJobs(st, modalTitle) {
+    if (!st || !Array.isArray(st.jobs)) return [];
+    var cName = norm(modalTitle.replace(/\s*[—-]\s*CLIENT HUB.*$/i, ""));
+    var clientObj = null;
+    if (Array.isArray(st.clients)) {
+      clientObj = st.clients.find(function(c) {
+        return c && norm(c.name || c.title || c.company) === cName;
+      }) || null;
+    }
+    var cId = clientObj ? norm(clientObj.id) : "";
+
+    return st.jobs.filter(function(j) {
+      if (!j || typeof j !== "object") return false;
+      var jCid = norm(j.clientId);
+      var jCname = norm(j.clientName || j.client || j.company);
+      if (cId && jCid && jCid === cId) return true;
+      if (cName && jCname && (jCname === cName || jCname.indexOf(cName) !== -1 || cName.indexOf(jCname) !== -1)) return true;
+      return false;
+    });
+  }
+
+  function openJobFromHub(jobId) {
+    if (!jobId) return;
+    if (typeof openJobHubModal === "function") {
+      openJobHubModal(jobId);
+      return;
+    }
+    var btn = document.querySelector('[data-action="open-job-hub"][data-id="' + jobId + '"]') ||
+              document.querySelector('[data-id="' + jobId + '"]');
+    if (btn) {
+      btn.click();
+    }
+  }
+
+  function enhanceClientHubLinkedJobs() {
+    var st = getRootState();
+    if (!st) return;
+
+    var allTextNodes = Array.from(document.querySelectorAll("div, span, h2, h3, h4, p"));
+    allTextNodes.forEach(function(el) {
+      if (!el || !el.isConnected) return;
+      var t = (el.innerText || el.textContent || "").trim();
+      if (/^LINKED JOBS\s*\(\d+\)$/i.test(t) && el.parentElement) {
+        var parent = el.parentElement;
+        if (parent.getAttribute("data-wcy-linked-jobs-done") === "1") return;
+
+        var modalRoot = parent.closest('[role="dialog"], .modal, .wchub-modal') || document.body;
+        var hdr = modalRoot.querySelector("#wchub-title") || modalRoot.querySelector("h2, h3, div");
+        var modalTitle = hdr ? (hdr.innerText || hdr.textContent || "").trim() : "";
+        var matched = findClientJobs(st, modalTitle);
+
+        var buckets = {
+          active: matched.filter(function(j) { return norm(j.status || "active") === "active" || norm(j.status) === "in_progress" || norm(j.status) === "in progress"; }),
+          waiting: matched.filter(function(j) { return norm(j.status) === "waiting" || norm(j.status) === "pending" || norm(j.status) === "on_hold" || norm(j.status) === "on hold"; }),
+          completed: matched.filter(function(j) { return norm(j.status) === "completed" || norm(j.status) === "complete" || norm(j.status) === "done" || norm(j.status) === "closed"; })
+        };
+
+        var totalCount = matched.length;
+        el.textContent = "LINKED JOBS (" + totalCount + ")";
+
+        // Remove old placeholder / list sibling after heading
+        var next = el.nextElementSibling;
+        while (next && next.getAttribute("data-wcy-job-link-row") !== "1") {
+          var toRemove = next;
+          next = next.nextElementSibling;
+          if (toRemove.textContent && /No linked jobs/i.test(toRemove.textContent)) {
+            toRemove.remove();
+          }
+        }
+
+        if (!parent.querySelector("[data-wcy-jobs-container='1']")) {
+          var box = document.createElement("div");
+          box.setAttribute("data-wcy-jobs-container", "1");
+          box.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:6px;";
+
+          var groups = [
+            { key: "active", label: "ACTIVE JOBS", badgeBg: "#0099B8", badgeCol: "#FFFFFF" },
+            { key: "waiting", label: "WAITING JOBS", badgeBg: "#FFCD11", badgeCol: "#0D1014" },
+            { key: "completed", label: "COMPLETED JOBS", badgeBg: "#334155", badgeCol: "#FFFFFF" }
+          ];
+
+          var anyRow = false;
+          groups.forEach(function(g) {
+            var arr = buckets[g.key] || [];
+            var sec = document.createElement("div");
+            sec.style.cssText = "border:1px solid #CBD5E1;border-radius:2px;padding:8px;background:#F8FAFC;";
+            var secHtml = "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;'>" +
+              "<span style='font-size:10px;font-weight:900;letter-spacing:0.5px;color:#0D1014;'>" + g.label + " (" + arr.length + ")</span>" +
+              "</div>";
+
+            if (!arr.length) {
+              secHtml += "<div style='font-size:11px;color:#64748B;'>None</div>";
+            } else {
+              anyRow = true;
+              secHtml += arr.map(function(j) {
+                var title = j.title || j.name || j.jobName || ("Job #" + (j.id || ""));
+                var site = j.site || j.location || j.address || "";
+                return "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:#FFFFFF;border:1px solid #E2E8F0;margin-bottom:5px;'>" +
+                  "<div style='min-width:0;'>" +
+                    "<div style='font-size:12px;font-weight:800;color:#0D1014;'>" + esc(title) + "</div>" +
+                    (site ? "<div style='font-size:10px;color:#475569;'>" + esc(site) + "</div>" : "") +
+                  "</div>" +
+                  "<button type='button' class='wcy-open-job-link' data-job-id='" + esc(j.id || "") + "' style='flex-shrink:0;padding:5px 9px;background:" + g.badgeBg + ";color:" + g.badgeCol + ";border:none;border-radius:2px;font-size:10px;font-weight:900;cursor:pointer;'>JOB HUB</button>" +
+                "</div>";
+              }).join("");
+            }
+
+            sec.innerHTML = secHtml;
+            box.appendChild(sec);
+          });
+
+          if (!anyRow && totalCount === 0) {
+            var emptyNote = document.createElement("div");
+            emptyNote.style.cssText = "font-size:11px;color:#475569;padding:4px 0;";
+            emptyNote.textContent = "No linked jobs found for this client.";
+            box.appendChild(emptyNote);
+          }
+
+          box.querySelectorAll(".wcy-open-job-link").forEach(function(btn) {
+            btn.addEventListener("click", function(ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              openJobFromHub(btn.getAttribute("data-job-id") || "");
+            });
+          });
+
+          parent.appendChild(box);
+          parent.setAttribute("data-wcy-linked-jobs-done", "1");
+        }
+      }
+    });
+  }
+
+  setInterval(function() {
+    syncUserScopedNotif();
+    enhanceClientHubLinkedJobs();
+  }, 500);
+
+  if (document.readyState !== "loading") {
+    syncUserScopedNotif();
+    enhanceClientHubLinkedJobs();
+  } else {
+    document.addEventListener("DOMContentLoaded", function() {
+      syncUserScopedNotif();
+      enhanceClientHubLinkedJobs();
+    });
+  }
+})();
+</script>
 </body>
 </html>
