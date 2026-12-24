@@ -586,6 +586,35 @@
       };
 
       var state = loadAppState();
+      /* WAYNMAR_FB_BOOT_AUTH */
+      if (window.initWaynmarFirebaseApp) { window.initWaynmarFirebaseApp(); }
+      if (window.ensureWaynmarAnonAuth) { window.ensureWaynmarAnonAuth(); }
+
+      /* WAYNMAR_FB_INIT_START */
+      window.initWaynmarFirebaseApp = function () {
+        try {
+          if (!window.firebase || typeof firebase.initializeApp !== 'function') return null;
+          if (firebase.apps && firebase.apps.length) return firebase.app();
+          var cfg = (typeof state !== 'undefined' && state && state.firebaseConfig && state.firebaseConfig.apiKey)
+            ? state.firebaseConfig
+            : {
+                apiKey: 'AIzaSyAYx2l8fEmAxvxa0D_1GmczqNa48QQ8RJg',
+                authDomain: 'waynmar-ops.firebaseapp.com',
+                databaseURL: 'https://waynmar-ops-default-rtdb.asia-southeast1.firebasedatabase.app',
+                projectId: 'waynmar-ops',
+                storageBucket: 'waynmar-ops.firebasestorage.app',
+                messagingSenderId: '585134998363',
+                appId: '1:585134998363:web:70db3bc3a7b2ba7226907e'
+              };
+          return firebase.initializeApp(cfg);
+        } catch (e) {
+          window.__lastAuthErr = (e && (e.code || e.message)) || 'FB_INIT_FAIL';
+          console.warn('[FB] initializeApp failed:', e);
+          return null;
+        }
+      };
+      /* WAYNMAR_FB_INIT_END */
+
       window.__waynmarGetState = function () { return state; };
       window.__waynmarGetUser = function () { return (typeof currentUser === "function") ? currentUser() : null; };
       window.__waynmarSaveState = function () { if (typeof saveAppState === "function") saveAppState(); };
@@ -715,6 +744,7 @@
               }, 200);
             });
           }
+          if (window.initWaynmarFirebaseApp) window.initWaynmarFirebaseApp();
           if (!firebase.apps || !firebase.apps.length) return Promise.resolve(null);
           var auth = firebase.auth();
           if (auth.currentUser) return Promise.resolve(auth.currentUser);
