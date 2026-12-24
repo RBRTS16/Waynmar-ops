@@ -4030,6 +4030,12 @@ function buildAdminTab() {
             }
           })
           .catch(function (err) {
+          window.__lastPullErr = String((err && (err.message || err.code)) || err || 'PULL_ERR');
+          console.warn('[PULL ERR]', window.__lastPullErr);
+          if (!silent) {
+            updateSyncBadge('OFFLINE: ' + window.__lastPullErr.slice(0, 18));
+            toast('Pull failed: ' + window.__lastPullErr, 'err');
+          }
             if (!silent) toast('Cloud pull failed: ' + err.message, 'err');
           });
       }
