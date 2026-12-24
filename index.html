@@ -201,6 +201,7 @@
       }
     }
   </style>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 </head>
 <body>
 
@@ -699,7 +700,21 @@
       /* WAYNMAR_ANON_AUTH_START */
       window.ensureWaynmarAnonAuth = function () {
         try {
-          if (!window.firebase || typeof firebase.auth !== 'function') return Promise.resolve(null);
+          if (!window.firebase || typeof firebase.auth !== 'function') {
+            return new Promise(function (resolve) {
+              var tries = 0;
+              var iv = setInterval(function () {
+                tries++;
+                if (window.firebase && typeof firebase.auth === 'function' && firebase.apps && firebase.apps.length) {
+                  clearInterval(iv);
+                  resolve(window.ensureWaynmarAnonAuth());
+                } else if (tries >= 25) {
+                  clearInterval(iv);
+                  resolve(null);
+                }
+              }, 200);
+            });
+          }
           if (!firebase.apps || !firebase.apps.length) return Promise.resolve(null);
           var auth = firebase.auth();
           if (auth.currentUser) return Promise.resolve(auth.currentUser);
