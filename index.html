@@ -3934,11 +3934,12 @@ function buildAdminTab() {
 
 
       /* WAYNMAR_REST_AUTH_HEADER_START */
-      window.getWaynmarIdToken = function () {
+      window.getWaynmarIdToken = function (forceRefresh) {
+        if (window.initWaynmarFirebaseApp) window.initWaynmarFirebaseApp();
         if (!window.ensureWaynmarAnonAuth) return Promise.resolve('');
         return window.ensureWaynmarAnonAuth().then(function (user) {
           if (!user || typeof user.getIdToken !== 'function') return '';
-          return user.getIdToken().catch(function () { return ''; });
+          return user.getIdToken(!!forceRefresh).catch(function () { return ''; });
         }).catch(function () { return ''; });
       };
       /* WAYNMAR_REST_AUTH_HEADER_END */
@@ -3998,9 +3999,14 @@ function buildAdminTab() {
         var pid = encodeURIComponent(state.firebaseConfig.projectId);
         var key = encodeURIComponent(state.firebaseConfig.apiKey);
         var url = 'https://firestore.googleapis.com/v1/projects/' + pid + '/databases/(default)/documents/waynmar_ops/live_state?key=' + key;
-        window.getWaynmarIdToken().then(function (token) {
-          var opts = token ? { headers: { 'Authorization': 'Bearer ' + token } } : {};
-          return fetch(url, opts);
+        window.getWaynmarIdToken(!silent).then(function (token) {
+          if (!token) {
+            var authErr = window.__lastAuthErr || 'NO_ANON_TOKEN';
+            window.__lastPullErr = authErr;
+            if (!silent) updateSyncBadge('OFFLINE: ' + String(authErr).slice(0, 18));
+            throw new Error(authErr);
+          }
+          return fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
         })
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (doc) {
