@@ -695,6 +695,38 @@
         });
       }
 
+
+      /* WAYNMAR_ANON_AUTH_START */
+      window.ensureWaynmarAnonAuth = function () {
+        try {
+          if (!window.firebase || typeof firebase.auth !== 'function') return Promise.resolve(null);
+          if (!firebase.apps || !firebase.apps.length) return Promise.resolve(null);
+          var auth = firebase.auth();
+          if (auth.currentUser) return Promise.resolve(auth.currentUser);
+          if (window.__waynmarAnonAuthPromise) return window.__waynmarAnonAuthPromise;
+          window.__waynmarAnonAuthPromise = auth.signInAnonymously()
+            .then(function (cred) {
+              window.__waynmarAnonAuthPromise = null;
+              return cred && cred.user ? cred.user : auth.currentUser;
+            })
+            .catch(function (err) {
+              window.__waynmarAnonAuthPromise = null;
+              console.warn('[AUTH] signInAnonymously failed:', err);
+              return null;
+            });
+          return window.__waynmarAnonAuthPromise;
+        } catch (e) {
+          return Promise.resolve(null);
+        }
+      };
+      if (window.firebase && firebase.apps && firebase.apps.length && typeof firebase.auth === 'function') {
+        firebase.auth().onAuthStateChanged(function (user) {
+          if (!user) window.ensureWaynmarAnonAuth();
+        });
+        window.ensureWaynmarAnonAuth();
+      }
+      /* WAYNMAR_ANON_AUTH_END */
+
       function saveAppState(skipCloud) {
         try {
           pruneOldPayrollHistory(state);
@@ -3856,6 +3888,7 @@ function buildAdminTab() {
       }
 
       function pushStateToFirestore() {
+        if (window.ensureWaynmarAnonAuth) { window.ensureWaynmarAnonAuth(); }
         if (!hasFirebaseConfig()) return Promise.resolve();
         if (cloudSyncInFlight) {
           cloudSyncPending = true;
