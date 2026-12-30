@@ -3268,9 +3268,36 @@
         if (/fuel|injector|turbo|intake|air|maf|map|boost/.test(hay)) return 'Fuel & Air';
         if (/sensor|relay|fuse|switch|harness|solenoid|alt|starter|lamp|led/.test(hay)) return 'Electrical & Sensors';
         if (/belt|pulley|tensioner|idler|fan/.test(hay)) return 'Belts & Hoses';
-        if (/oil|grease|coolant|fluid|lube|adblue|DEF/.test(hay)) return 'Fluids & Lubes';
+        if (/oil|grease|coolant|fluid|lube|adblue|def/.test(hay)) return 'Fluids & Lubes';
         if (/pad|rotor|brake|shoe|bearing|hub|pin|bush|tooth|bucket/.test(hay)) return 'Wear & Hardware';
         return 'General';
+      };
+
+      window.normalizeWaynmarPartsState = function () {
+        if (typeof state === 'undefined' || !state || !Array.isArray(state.parts)) return;
+        var changed = false;
+        state.parts.forEach(function (p) {
+          if (!p || typeof p !== 'object') return;
+          var cat = window.inferWaynmarPartCategory(p);
+          if (p.category !== cat) {
+            p.category = cat;
+            changed = true;
+          }
+          if (!p.partNumber) {
+            var fallbackNum = p.partNo || p.sku || p.code || p.barcode || '';
+            if (fallbackNum) {
+              p.partNumber = fallbackNum;
+              changed = true;
+            }
+          }
+          if (!Array.isArray(p.machineIds)) {
+            p.machineIds = [];
+            changed = true;
+          }
+        });
+        if (changed && typeof saveState === 'function') {
+          try { saveState(); } catch (e) {}
+        }
       };
 
       window.setWaynmarPartsFilter = function (patch) {
@@ -3279,26 +3306,77 @@
       };
 
       window.toggleWaynmarPartCat = function (cat) {
+        var key = decodeURIComponent(String(cat || ''));
         var c = window.__partsUiState.collapsed || {};
-        c[cat] = !c[cat];
+        c[key] = !c[key];
         window.__partsUiState.collapsed = c;
         if (typeof render === 'function') render();
       };
 
       window.setWaynmarAllPartCats = function (collapseAll) {
-        var cats = ['Filters','Hydraulics & Seals','Fuel & Air','Electrical & Sensors','Belts & Hoses','Fluids & Lubes','Wear & Hardware','General'];
+        window.normalizeWaynmarPartsState();
         var next = {};
-        if (collapseAll) {
-          (state.parts || []).forEach(function (p) {
+        if (collapseAll && typeof state !== 'undefined' && Array.isArray(state.parts)) {
+          state.parts.forEach(function (p) {
             next[window.inferWaynmarPartCategory(p)] = true;
           });
-          cats.forEach(function (k) { next[k] = true; });
         }
         window.__partsUiState.collapsed = next;
         if (typeof render === 'function') render();
       };
 
+      window.openWaynmarPartSearchById = function (partId) {
+        if (typeof state === 'undefined' || !state || !Array.isArray(state.parts)) return;
+        var p = state.parts.find(function (x) { return x && String(x.id) === String(partId); });
+        if (!p) return;
+        if (typeof window.openWaynmarPartSearch === 'function') {
+          window.openWaynmarPartSearch({
+            partNumber: p.partNumber || p.partNo || p.sku || p.barcode || p.name || '',
+            machineIds: p.machineIds || []
+          });
+        }
+      };
+
+      if (!window.__waynmarPartsDelegationBound) {
+        window.__waynmarPartsDelegationBound = true;
+        document.addEventListener('click', function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wm-part-action]') : null;
+          if (!btn) return;
+          var act = btn.getAttribute('data-wm-part-action');
+          if (act === 'search') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.openWaynmarPartSearchById(btn.getAttribute('data-part-id') || '');
+          } else if (act === 'toggle-cat') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.toggleWaynmarPartCat(btn.getAttribute('data-cat-enc') || '');
+          } else if (act === 'expand-cats') {
+            ev.preventDefault();
+            window.setWaynmarAllPartCats(false);
+          } else if (act === 'collapse-cats') {
+            ev.preventDefault();
+            window.setWaynmarAllPartCats(true);
+          }
+        });
+        document.addEventListener('change', function (ev) {
+          var el = ev.target;
+          if (!el || !el.getAttribute) return;
+          var act = el.getAttribute('data-wm-part-filter');
+          if (!act) return;
+          var patch = {};
+          patch[act] = el.value;
+          window.setWaynmarPartsFilter(patch);
+        });
+        document.addEventListener('input', function (ev) {
+          var el = ev.target;
+          if (!el || el.getAttribute('data-wm-part-filter') !== 'q') return;
+          window.setWaynmarPartsFilter({ q: el.value });
+        });
+      }
+
       function buildPartsTab() {
+        window.normalizeWaynmarPartsState();
         var ui = window.__partsUiState;
         var machines = (state && Array.isArray(state.machines)) ? state.machines : [];
         var parts = (state && Array.isArray(state.parts)) ? state.parts.slice() : [];
@@ -3349,26 +3427,25 @@
           Array.from(new Set(parts.map(window.inferWaynmarPartCategory))).sort()
         );
 
-        var html = '<section class="ind-card">' +
+        var html = '<section class="ind-card" style="background:#0D141C;color:#F8FAFC;border:1px solid #334155;">' +
           '<div class="black-carbon" style="padding:10px 12px;border-bottom:3px solid #FFCD11;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
             '<h2 class="font-display" style="margin:0;font-size:14px;color:#FFCD11;">PARTS (' + filtered.length + '/' + parts.length + ')</h2>' +
             '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
               '<button type="button" data-action="open-part-scanner" class="ind-btn" style="padding:5px 8px;background:#0099B8;color:#FFFFFF;font-size:10px;">SCAN</button>' +
-              '<button type="button" data-action="open-receive-order" class="ind-btn" style="padding:5px 8px;background:#0D141C;color:#FFCD11;border-color:#FFCD11;font-size:10px;">RECEIVE</button>' +
+              '<button type="button" data-action="open-receive-order" class="ind-btn" style="padding:5px 8px;background:#0D141C;color:#FFCD11;border:1px solid #FFCD11;font-size:10px;">RECEIVE</button>' +
               '<button type="button" data-action="open-add-part" class="ind-btn" style="padding:5px 8px;background:#FFCD11;color:#0D141C;font-size:10px;">+ PART</button>' +
             '</div>' +
           '</div>' +
-          '<div style="padding:10px 12px;border-bottom:1px solid #CBD5E1;background:#F8FAFC;display:flex;flex-direction:column;gap:8px;">' +
-            '<input type="search" value="' + esc(ui.q || '') + '" placeholder="Search part, barcode, machine..." ' +
-              'oninput="window.setWaynmarPartsFilter({q:this.value})" ' +
-              'style="width:100%;padding:7px 10px;border:1px solid #94A3B8;border-radius:4px;font-size:13px;background:#FFFFFF;" />' +
+          '<div style="padding:10px 12px;border-bottom:1px solid #334155;background:#111827;display:flex;flex-direction:column;gap:8px;">' +
+            '<input type="search" data-wm-part-filter="q" value="' + esc(ui.q || '') + '" placeholder="Search part, barcode, machine..." ' +
+              'style="width:100%;padding:7px 10px;border:1px solid #475569;border-radius:4px;font-size:13px;background:#0D141C;color:#F8FAFC;" />' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
-              '<select onchange="window.setWaynmarPartsFilter({category:this.value})" style="padding:6px 8px;border:1px solid #94A3B8;border-radius:4px;font-size:12px;background:#FFFFFF;">' +
+              '<select data-wm-part-filter="category" style="padding:6px 8px;border:1px solid #475569;border-radius:4px;font-size:12px;background:#0D141C;color:#F8FAFC;">' +
                 catOptions.map(function (c) {
                   return '<option value="' + esc(c) + '"' + (ui.category === c ? ' selected' : '') + '>' + (c === 'ALL' ? 'All Categories' : esc(c)) + '</option>';
                 }).join('') +
               '</select>' +
-              '<select onchange="window.setWaynmarPartsFilter({machineId:this.value})" style="padding:6px 8px;border:1px solid #94A3B8;border-radius:4px;font-size:12px;background:#FFFFFF;">' +
+              '<select data-wm-part-filter="machineId" style="padding:6px 8px;border:1px solid #475569;border-radius:4px;font-size:12px;background:#0D141C;color:#F8FAFC;">' +
                 '<option value="">All Machines</option>' +
                 machines.map(function (m) {
                   var lbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(' ') || m.name || m.id;
@@ -3377,23 +3454,23 @@
               '</select>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;">' +
-              '<select onchange="window.setWaynmarPartsFilter({sort:this.value})" style="padding:4px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:11px;background:#FFFFFF;">' +
+              '<select data-wm-part-filter="sort" style="padding:4px 6px;border:1px solid #475569;border-radius:4px;font-size:11px;background:#0D141C;color:#FFCD11;">' +
                 '<option value="cat_name"' + (ui.sort === 'cat_name' ? ' selected' : '') + '>Sort: Category</option>' +
                 '<option value="name"' + (ui.sort === 'name' ? ' selected' : '') + '>Sort: Name A-Z</option>' +
                 '<option value="stock_asc"' + (ui.sort === 'stock_asc' ? ' selected' : '') + '>Sort: Stock Low-High</option>' +
                 '<option value="stock_desc"' + (ui.sort === 'stock_desc' ? ' selected' : '') + '>Sort: Stock High-Low</option>' +
                 '<option value="barcode"' + (ui.sort === 'barcode' ? ' selected' : '') + '>Sort: Barcode</option>' +
               '</select>' +
-              '<div style="display:flex;gap:6px;">' +
-                '<button type="button" onclick="window.setWaynmarAllPartCats(false)" style="background:none;border:none;color:#0F172A;font-weight:700;cursor:pointer;padding:2px 4px;">Expand</button>' +
-                '<button type="button" onclick="window.setWaynmarAllPartCats(true)" style="background:none;border:none;color:#475569;font-weight:700;cursor:pointer;padding:2px 4px;">Collapse</button>' +
+              '<div style="display:flex;gap:8px;">' +
+                '<button type="button" data-wm-part-action="expand-cats" style="background:none;border:none;color:#FFCD11;font-weight:700;cursor:pointer;padding:2px 4px;">Expand</button>' +
+                '<button type="button" data-wm-part-action="collapse-cats" style="background:none;border:none;color:#94A3B8;font-weight:700;cursor:pointer;padding:2px 4px;">Collapse</button>' +
               '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="padding:10px 12px;display:flex;flex-direction:column;gap:10px;">';
+          '<div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;">';
 
         if (filtered.length === 0) {
-          html += '<div style="font-size:13px;color:#64748B;">No matching parts.</div>';
+          html += '<div style="font-size:13px;color:#94A3B8;">No matching parts.</div>';
         } else {
           html += groupOrder.map(function (cat) {
             var items = groups[cat];
@@ -3404,37 +3481,34 @@
                 var m = machineMap[String(mid)];
                 return m ? (m.fleetNo || m.name || mid) : mid;
               }).filter(Boolean);
-              var partKey = p.partNumber || p.partNo || p.sku || p.barcode || p.name || '';
-              var payload = esc(encodeURIComponent(JSON.stringify({ partNumber: partKey, machineIds: mids })));
               var stockNum = Number(p.stock || 0);
-              return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #E2E8F0;background:#FFFFFF;">' +
+              return '<div class="ind-subcard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #1E293B;background:#0F172A;">' +
                 '<div style="min-width:0;flex:1;">' +
-                  '<div style="font-size:13px;font-weight:700;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(p.name || 'Unnamed Part') + '</div>' +
-                  '<div class="font-mono" style="font-size:10px;color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+                  '<div style="font-size:13px;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(p.name || 'Unnamed Part') + '</div>' +
+                  '<div class="font-mono" style="font-size:10px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
                     (p.barcode ? esc(p.barcode) : 'No barcode') +
                     ' &middot; ' + (fitLabels.length ? esc(fitLabels.join(', ')) : 'Unassigned') +
                   '</div>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' +
-                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="-1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#E2E8F0;font-size:13px;">-</button>' +
-                  '<span class="font-mono" style="min-width:22px;text-align:center;font-size:13px;font-weight:700;color:' + (stockNum <= 0 ? '#DC2626' : '#0F172A') + ';">' + stockNum + '</span>' +
-                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#FFCD11;font-size:13px;">+</button>' +
-                  '<button type="button" title="Google search part + assigned vehicle" aria-label="Search part" ' +
-                    'onclick="window.openWaynmarPartSearch(JSON.parse(decodeURIComponent(' + payload + ')))"' +
-                    'style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;background:#0F172A;color:#FFCD11;border:1px solid #0F172A;border-radius:4px;cursor:pointer;padding:0;">' +
+                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="-1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#1E293B;color:#F8FAFC;border:1px solid #475569;font-size:13px;">-</button>' +
+                  '<span class="font-mono" style="min-width:22px;text-align:center;font-size:13px;font-weight:700;color:' + (stockNum <= 0 ? '#F87171' : '#FFCD11') + ';">' + stockNum + '</span>' +
+                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#FFCD11;color:#0D141C;font-size:13px;">+</button>' +
+                  '<button type="button" data-wm-part-action="search" data-part-id="' + esc(p.id) + '" title="Google search part + assigned machine" aria-label="Search part" ' +
+                    'style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;background:#1E293B;color:#FFCD11;border:1px solid #FFCD11;border-radius:4px;cursor:pointer;padding:0;">' +
                     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
                   '</button>' +
-                  '<button type="button" data-action="edit-part" data-id="' + esc(p.id) + '" title="Edit" style="background:none;border:1px solid #CBD5E1;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#334155;cursor:pointer;">Edit</button>' +
-                  '<button type="button" data-action="delete-part" data-id="' + esc(p.id) + '" title="Delete" style="background:none;border:1px solid #FECACA;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#B91C1C;cursor:pointer;">Del</button>' +
+                  '<button type="button" data-action="edit-part" data-id="' + esc(p.id) + '" title="Edit" style="background:#1E293B;border:1px solid #475569;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#E2E8F0;cursor:pointer;">Edit</button>' +
+                  '<button type="button" data-action="delete-part" data-id="' + esc(p.id) + '" title="Delete" style="background:#2A1215;border:1px solid #7F1D1D;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#FCA5A5;cursor:pointer;">Del</button>' +
                 '</div>' +
               '</div>';
             }).join('');
 
-            return '<div style="border:1px solid #CBD5E1;border-radius:6px;overflow:hidden;background:#F1F5F9;">' +
-              '<button type="button" onclick="window.toggleWaynmarPartCat(' + esc(JSON.stringify(cat)) + ')" ' +
-                'style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1E293B;color:#F8FAFC;border:none;cursor:pointer;font-size:12px;font-weight:700;">' +
+            return '<div style="border:1px solid #334155;border-radius:6px;overflow:hidden;background:#0F172A;">' +
+              '<button type="button" data-wm-part-action="toggle-cat" data-cat-enc="' + encodeURIComponent(cat) + '" ' +
+                'style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1E293B;color:#FFCD11;border:none;border-bottom:1px solid #334155;cursor:pointer;font-size:12px;font-weight:700;">' +
                 '<span>' + esc(cat) + ' (' + items.length + ')</span>' +
-                '<span class="font-mono" style="color:#FFCD11;">' + (isCollapsed ? '+' : '-') + '</span>' +
+                '<span class="font-mono">' + (isCollapsed ? '+' : '-') + '</span>' +
               '</button>' +
               rowsHtml +
             '</div>';
@@ -6039,6 +6113,7 @@ window.importVisionLinkCsvText = function(csvText) {
       if (typeof saveState === "function") saveState();
       if (typeof persistState === "function") persistState();
       if (typeof render === "function") render();
+        if (window.normalizeWaynmarPartsState) window.normalizeWaynmarPartsState();
       if (typeof renderAll === "function") renderAll();
     }
 
