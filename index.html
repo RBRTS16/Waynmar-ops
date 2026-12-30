@@ -3686,6 +3686,7 @@
             var blob = [p.name, p.partNumber, p.partNo, p.sku, p.barcode, cat, fitsText].filter(Boolean).join(' ').toLowerCase();
             if (blob.indexOf(q) === -1) return false;
           }
+          if (zeroOnly && Number(p.stock || 0) > 0) return false;
           return true;
         });
 
@@ -3730,6 +3731,7 @@
         });
 
         // Hide empty machine buckets when filtering by search or category
+        var zeroOnly = !!(ui && ui.zeroStockOnly);
         groupKeys = groupKeys.filter(function (k) {
           if (!q && !zeroOnly && (!ui.category || ui.category === 'ALL')) return true;
           return machineGroups[k].items.length > 0;
