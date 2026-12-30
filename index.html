@@ -3400,6 +3400,9 @@
       };
 
       window.enhanceWaynmarPartForm = function (formEl, partObj) {
+        if (!formEl || formEl.__wmInEnhance) return;
+        formEl.__wmInEnhance = true;
+        try {
         if (!formEl) return;
 
         // Lock modal & form against horizontal overflow
@@ -3552,6 +3555,7 @@
             }
           }, true);
         }
+        } finally { formEl.__wmInEnhance = false; }
       };
 
       if (!window.__waynmarPartsDelegationBound) {
@@ -3590,18 +3594,45 @@
           }
         }, true);
 
-        new MutationObserver(function () {
-          var editForm = document.querySelector('form[data-form="edit-part"]');
-          if (editForm) {
-            var pid = editForm.getAttribute('data-part');
-            var part = (state && Array.isArray(state.parts))
-              ? state.parts.find(function (x) { return String(x.id) === String(pid); })
-              : null;
-            window.enhanceWaynmarPartForm(editForm, part);
+        if (!window.__wmPartFormObserver) {
+          var __wmObsTimer = null;
+          window.__wmEnhancingForm = false;
+          window.__wmPartFormObserver = new MutationObserver(function () {
+            if (window.__wmEnhancingForm) return;
+            if (__wmObsTimer) return;
+            __wmObsTimer = setTimeout(function () {
+              __wmObsTimer = null;
+              if (window.__wmEnhancingForm) return;
+              window.__wmEnhancingForm = true;
+              try {
+                var editForm = document.querySelector('form[data-form="edit-part"]');
+                if (editForm && !editForm.getAttribute('data-wm-enhanced')) {
+                  var pid = editForm.getAttribute('data-part');
+                  var part = (typeof state !== 'undefined' && state && Array.isArray(state.parts))
+                    ? state.parts.find(function (x) { return String(x.id) === String(pid); })
+                    : null;
+                  if (typeof window.enhanceWaynmarPartForm === 'function') {
+                    window.enhanceWaynmarPartForm(editForm, part);
+                  }
+                  editForm.setAttribute('data-wm-enhanced', '1');
+                }
+                var addForm = document.querySelector('form[data-form="add-part"]');
+                if (addForm && !addForm.getAttribute('data-wm-enhanced')) {
+                  if (typeof window.enhanceWaynmarPartForm === 'function') {
+                    window.enhanceWaynmarPartForm(addForm, null);
+                  }
+                  addForm.setAttribute('data-wm-enhanced', '1');
+                }
+              } finally {
+                setTimeout(function () { window.__wmEnhancingForm = false; }, 120);
+              }
+            }, 80);
+          });
+          var obsRoot = document.getElementById('app') || document.body || document.documentElement;
+          if (obsRoot) {
+            window.__wmPartFormObserver.observe(obsRoot, { childList: true, subtree: true });
           }
-          var addForm = document.querySelector('form[data-form="add-part"]');
-          if (addForm) window.enhanceWaynmarPartForm(addForm, null);
-        }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+        }
       }
 
       function buildPartsTab() {
