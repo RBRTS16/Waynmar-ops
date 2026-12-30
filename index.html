@@ -3293,16 +3293,7 @@
 
       window.inferWaynmarPartCategory = function (p) {
         if (p && p.category && String(p.category).trim()) return String(p.category).trim();
-        var hay = [p && p.name, p && p.partNumber, p && p.partNo, p && p.sku, p && p.barcode]
-          .filter(Boolean).join(' ').toLowerCase();
-        if (/filter|element|strainer|screen|1r-|lf|ff|af/.test(hay)) return 'Filters';
-        if (/hyd|seal|o-ring|oring|gasket|ram|cylinder|hose|fitting/.test(hay)) return 'Hydraulics & Seals';
-        if (/fuel|injector|turbo|intake|air|maf|map|boost/.test(hay)) return 'Fuel & Air';
-        if (/sensor|relay|fuse|switch|harness|solenoid|alt|starter|lamp|led/.test(hay)) return 'Electrical & Sensors';
-        if (/belt|pulley|tensioner|idler|fan/.test(hay)) return 'Belts & Hoses';
-        if (/oil|grease|coolant|fluid|lube|adblue|def/.test(hay)) return 'Fluids & Lubes';
-        if (/pad|rotor|brake|shoe|bearing|hub|pin|bush|tooth|bucket/.test(hay)) return 'Wear & Hardware';
-        return 'General';
+        return 'Uncategorised';
       };
 
       window.normalizeWaynmarPartsState = function () {
@@ -3311,9 +3302,13 @@
         var changed = false;
         state.parts.forEach(function (p) {
           if (!p || typeof p !== 'object') return;
-          var cat = window.inferWaynmarPartCategory(p);
-          if (!p.category) { p.category = cat; changed = true; }
-          if (state.partCategories.indexOf(p.category) === -1) { state.partCategories.push(p.category); changed = true; }
+          if (p.category && String(p.category).trim()) {
+            var existingCat = String(p.category).trim();
+            if (state.partCategories.indexOf(existingCat) === -1) {
+              state.partCategories.push(existingCat);
+              changed = true;
+            }
+          }
           if (!p.partNumber) {
             var fallbackNum = p.partNo || p.sku || p.code || p.barcode || '';
             if (fallbackNum) { p.partNumber = fallbackNum; changed = true; }
