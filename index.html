@@ -3286,7 +3286,7 @@
                 '<button type="button" data-action="open-edit-part" data-id="' + esc(p.id) + '" class="ind-btn" style="padding:5px 10px;background:#FFFFFF;color:#0D1014;font-size:10px;">EDIT PART</button>' +
                 '<button type="button" data-action="confirm-delete-part" data-id="' + esc(p.id) + '" class="ind-btn" style="padding:5px 10px;background:#FEE2E2;color:#991B1B;font-size:10px;">DELETE PART</button>' +
               '</div>' +
-            '</div>';
+            '<div style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(15,23,42,0.12);">' + '<button type="button" class="ind-btn" style="width:100%;padding:8px 10px;background:#0F172A;color:#FFCD11;border-color:#0F172A;font-size:11px;font-weight:700;" ' + 'onclick="window.openWaynmarPartSearch({partNumber:' + esc(JSON.stringify(p.partNumber || p.partNo || p.sku || p.barcode || p.name || '')) + ',machineIds:' + esc(JSON.stringify(p.machineIds || [])) + '})">SEARCH</button>' + '</div>' + '</div>';
           }).join('');
         }
         html += '</div></section>';
@@ -4013,6 +4013,52 @@ function buildAdminTab() {
           }
         });
       }
+
+      
+      /* WAYNMAR_PART_SEARCH_START */
+      window.getWaynmarFirstVehicleLabel = function (part) {
+        try {
+          if (!part) return '';
+          var rawList = part.machineIds || part.assignedVehicles || part.vehicleIds || part.vehicles || part.machines || [];
+          var firstId = Array.isArray(rawList) && rawList.length ? rawList[0] : (part.machineId || part.vehicleId || '');
+          if (firstId && typeof firstId === 'object') {
+            firstId = firstId.id || firstId.machineId || firstId.vehicleId || firstId.fleetNo || firstId.name || '';
+          }
+          var pools = [];
+          if (typeof state !== 'undefined' && state) {
+            ['machines', 'vehicles', 'fleet', 'equipment'].forEach(function (k) {
+              if (Array.isArray(state[k])) pools = pools.concat(state[k]);
+            });
+          }
+          var match = firstId ? pools.find(function (v) {
+            return v && (v.id === firstId || v.machineId === firstId || v.vehicleId === firstId || v.fleetNo === firstId || v.name === firstId);
+          }) : null;
+          if (match) {
+            var mm = [match.make || match.brand || '', match.model || ''].join(' ').trim();
+            return mm || match.name || match.fleetNo || String(firstId);
+          }
+          if (part.vehicleMake || part.vehicleModel) {
+            return [part.vehicleMake || '', part.vehicleModel || ''].join(' ').trim();
+          }
+          return firstId ? String(firstId) : '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.openWaynmarPartSearch = function (partOrNum, explicitVehicle) {
+        var partObj = (partOrNum && typeof partOrNum === 'object') ? partOrNum : { partNumber: partOrNum || '' };
+        var partNum = String(
+          partObj.partNumber || partObj.partNo || partObj.sku || partObj.code || partObj.barcode || partObj.number || partObj.name || partOrNum || ''
+        ).trim();
+        var vehicle = String(explicitVehicle || window.getWaynmarFirstVehicleLabel(partObj) || '').trim();
+        var query = [vehicle, partNum].filter(Boolean).join(' ').trim();
+        if (!query) return;
+        var url = 'https://www.google.com/search?q=' + encodeURIComponent(query);
+        var win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (!win) window.location.href = url;
+      };
+      /* WAYNMAR_PART_SEARCH_END */
 
       function pullStateFromFirestore(silent) {
         if (!hasFirebaseConfig()) {
