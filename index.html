@@ -3259,6 +3259,38 @@
         collapsed: {}
       };
 
+      window.getWaynmarPartCategories = function () {
+        var set = {};
+        if (typeof state !== 'undefined' && state) {
+          if (Array.isArray(state.partCategories)) {
+            state.partCategories.forEach(function (c) {
+              var t = String(c || '').trim();
+              if (t) set[t] = true;
+            });
+          }
+          if (Array.isArray(state.parts)) {
+            state.parts.forEach(function (p) {
+              var t = p && p.category ? String(p.category).trim() : '';
+              if (t) set[t] = true;
+            });
+          }
+        }
+        ['Filters', 'Hydraulics & Seals', 'Fuel & Air', 'Electrical & Sensors', 'Belts & Hoses', 'Fluids & Lubes', 'Wear & Hardware', 'General']
+          .forEach(function (c) { set[c] = true; });
+        return Object.keys(set).sort(function (a, b) { return a.localeCompare(b); });
+      };
+
+      window.addWaynmarPartCategory = function (name) {
+        var clean = String(name || '').trim();
+        if (!clean) return '';
+        if (typeof state !== 'undefined' && state) {
+          if (!Array.isArray(state.partCategories)) state.partCategories = [];
+          if (state.partCategories.indexOf(clean) === -1) state.partCategories.push(clean);
+          if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
+        }
+        return clean;
+      };
+
       window.inferWaynmarPartCategory = function (p) {
         if (p && p.category && String(p.category).trim()) return String(p.category).trim();
         var hay = [p && p.name, p && p.partNumber, p && p.partNo, p && p.sku, p && p.barcode]
@@ -3275,29 +3307,20 @@
 
       window.normalizeWaynmarPartsState = function () {
         if (typeof state === 'undefined' || !state || !Array.isArray(state.parts)) return;
+        if (!Array.isArray(state.partCategories)) state.partCategories = [];
         var changed = false;
         state.parts.forEach(function (p) {
           if (!p || typeof p !== 'object') return;
           var cat = window.inferWaynmarPartCategory(p);
-          if (p.category !== cat) {
-            p.category = cat;
-            changed = true;
-          }
+          if (p.category !== cat) { p.category = cat; changed = true; }
+          if (state.partCategories.indexOf(cat) === -1) { state.partCategories.push(cat); changed = true; }
           if (!p.partNumber) {
             var fallbackNum = p.partNo || p.sku || p.code || p.barcode || '';
-            if (fallbackNum) {
-              p.partNumber = fallbackNum;
-              changed = true;
-            }
+            if (fallbackNum) { p.partNumber = fallbackNum; changed = true; }
           }
-          if (!Array.isArray(p.machineIds)) {
-            p.machineIds = [];
-            changed = true;
-          }
+          if (!Array.isArray(p.machineIds)) { p.machineIds = []; changed = true; }
         });
-        if (changed && typeof saveState === 'function') {
-          try { saveState(); } catch (e) {}
-        }
+        if (changed && typeof saveState === 'function') { try { saveState(); } catch (e) {} }
       };
 
       window.setWaynmarPartsFilter = function (patch) {
@@ -3307,7 +3330,7 @@
 
       window.toggleWaynmarPartCat = function (cat) {
         var key = decodeURIComponent(String(cat || ''));
-        var c = window.__partsUiState.collapsed || {};
+        var c = Object.assign({}, window.__partsUiState.collapsed || {});
         c[key] = !c[key];
         window.__partsUiState.collapsed = c;
         if (typeof render === 'function') render();
@@ -3325,6 +3348,37 @@
         if (typeof render === 'function') render();
       };
 
+      window.waynmarEditPart = function (partId) {
+        if (typeof openEditPartModal === 'function') return openEditPartModal(partId);
+        if (typeof editPart === 'function') return editPart(partId);
+        var btn = document.querySelector('[data-action="edit-part"][data-id="' + CSS.escape(String(partId)) + '"]');
+        if (btn && btn !== document.activeElement) { btn.click(); return; }
+        var part = (state.parts || []).find(function (x) { return String(x.id) === String(partId); });
+        if (!part) return;
+        var nextName = prompt('Part name:', part.name || '');
+        if (nextName === null) return;
+        var nextCat = prompt('Category (' + window.getWaynmarPartCategories().join(', ') + '):', part.category || 'General');
+        if (nextCat === null) return;
+        var nextBarcode = prompt('Part / Barcode number:', part.barcode || part.partNumber || '');
+        if (nextBarcode === null) return;
+        part.name = nextName.trim() || part.name;
+        part.category = window.addWaynmarPartCategory(nextCat) || part.category || 'General';
+        part.barcode = nextBarcode.trim();
+        part.partNumber = nextBarcode.trim();
+        if (typeof saveState === 'function') saveState();
+        if (typeof render === 'function') render();
+      };
+
+      window.waynmarDeletePart = function (partId) {
+        if (typeof deletePart === 'function') return deletePart(partId);
+        var part = (state.parts || []).find(function (x) { return String(x.id) === String(partId); });
+        if (!part) return;
+        if (!confirm('Delete "' + (part.name || 'part') + '"?')) return;
+        state.parts = (state.parts || []).filter(function (x) { return String(x.id) !== String(partId); });
+        if (typeof saveState === 'function') saveState();
+        if (typeof render === 'function') render();
+      };
+
       window.openWaynmarPartSearchById = function (partId) {
         if (typeof state === 'undefined' || !state || !Array.isArray(state.parts)) return;
         var p = state.parts.find(function (x) { return x && String(x.id) === String(partId); });
@@ -3337,28 +3391,71 @@
         }
       };
 
+      // Enhance Add/Edit Part forms with custom Category selector + new category input
+      window.enhanceWaynmarPartCategoryInputs = function () {
+        var cats = window.getWaynmarPartCategories();
+        var dlId = 'waynmar-part-categories-list';
+        var dl = document.getElementById(dlId);
+        if (!dl) {
+          dl = document.createElement('datalist');
+          dl.id = dlId;
+          document.body.appendChild(dl);
+        }
+        dl.innerHTML = cats.map(function (c) { return '<option value="' + c.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+
+        document.querySelectorAll('form, [data-modal], .modal, .ind-card').forEach(function (root) {
+          if (root.querySelector('[data-wm-cat-injected="1"]')) return;
+          var nameInput = root.querySelector('input[name*="part" i][name*="name" i], input[placeholder*="part name" i], input[id*="part" i][id*="name" i]');
+          var barcodeInput = root.querySelector('input[name*="barcode" i], input[placeholder*="barcode" i], input[id*="barcode" i]');
+          if (!nameInput && !barcodeInput) return;
+          var anchor = barcodeInput || nameInput;
+          var wrap = document.createElement('div');
+          wrap.setAttribute('data-wm-cat-injected', '1');
+          wrap.style.cssText = 'margin:8px 0;display:flex;gap:6px;align-items:center;';
+          wrap.innerHTML =
+            '<input type="text" list="' + dlId + '" data-wm-part-cat-input="1" placeholder="Category (e.g. Filters, Hydraulics)" ' +
+              'style="flex:1;padding:7px 9px;background:#0D141C;color:#F8FAFC;border:1px solid #FFCD11;border-radius:0;font-size:12px;" />' +
+            '<button type="button" data-wm-part-action="save-new-cat" ' +
+              'style="padding:7px 10px;background:#FFCD11;color:#0D141C;border:1px solid #FFCD11;border-radius:0;font-size:11px;font-weight:700;cursor:pointer;">+ CAT</button>';
+          anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+        });
+      };
+
       if (!window.__waynmarPartsDelegationBound) {
         window.__waynmarPartsDelegationBound = true;
         document.addEventListener('click', function (ev) {
           var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wm-part-action]') : null;
           if (!btn) return;
           var act = btn.getAttribute('data-wm-part-action');
+          var pid = btn.getAttribute('data-part-id') || '';
           if (act === 'search') {
-            ev.preventDefault();
-            ev.stopPropagation();
-            window.openWaynmarPartSearchById(btn.getAttribute('data-part-id') || '');
+            ev.preventDefault(); ev.stopPropagation();
+            window.openWaynmarPartSearchById(pid);
+          } else if (act === 'edit') {
+            ev.preventDefault(); ev.stopPropagation();
+            window.waynmarEditPart(pid);
+          } else if (act === 'delete') {
+            ev.preventDefault(); ev.stopPropagation();
+            window.waynmarDeletePart(pid);
           } else if (act === 'toggle-cat') {
-            ev.preventDefault();
-            ev.stopPropagation();
+            ev.preventDefault(); ev.stopPropagation();
             window.toggleWaynmarPartCat(btn.getAttribute('data-cat-enc') || '');
           } else if (act === 'expand-cats') {
-            ev.preventDefault();
+            ev.preventDefault(); ev.stopPropagation();
             window.setWaynmarAllPartCats(false);
           } else if (act === 'collapse-cats') {
-            ev.preventDefault();
+            ev.preventDefault(); ev.stopPropagation();
             window.setWaynmarAllPartCats(true);
+          } else if (act === 'save-new-cat') {
+            ev.preventDefault(); ev.stopPropagation();
+            var inp = btn.parentNode && btn.parentNode.querySelector('[data-wm-part-cat-input="1"]');
+            if (inp && inp.value.trim()) {
+              var added = window.addWaynmarPartCategory(inp.value);
+              window.setWaynmarPartsFilter({ category: added });
+            }
           }
-        });
+        }, true);
+
         document.addEventListener('change', function (ev) {
           var el = ev.target;
           if (!el || !el.getAttribute) return;
@@ -3367,12 +3464,19 @@
           var patch = {};
           patch[act] = el.value;
           window.setWaynmarPartsFilter(patch);
-        });
+        }, true);
+
         document.addEventListener('input', function (ev) {
           var el = ev.target;
-          if (!el || el.getAttribute('data-wm-part-filter') !== 'q') return;
-          window.setWaynmarPartsFilter({ q: el.value });
-        });
+          if (!el || !el.getAttribute) return;
+          if (el.getAttribute('data-wm-part-filter') === 'q') {
+            window.__partsUiState.q = el.value;
+          }
+        }, true);
+
+        setInterval(function () {
+          if (window.enhanceWaynmarPartCategoryInputs) window.enhanceWaynmarPartCategoryInputs();
+        }, 1200);
       }
 
       function buildPartsTab() {
@@ -3383,9 +3487,7 @@
         var q = (ui.q || '').trim().toLowerCase();
 
         var machineMap = {};
-        machines.forEach(function (m) {
-          if (m && m.id != null) machineMap[String(m.id)] = m;
-        });
+        machines.forEach(function (m) { if (m && m.id != null) machineMap[String(m.id)] = m; });
 
         var filtered = parts.filter(function (p) {
           var mids = Array.isArray(p.machineIds) ? p.machineIds.map(String) : [];
@@ -3397,8 +3499,7 @@
               var m = machineMap[id];
               return m ? [m.fleetNo, m.name, m.make, m.model].filter(Boolean).join(' ') : id;
             }).join(' ');
-            var blob = [p.name, p.partNumber, p.partNo, p.sku, p.barcode, cat, fitsText]
-              .filter(Boolean).join(' ').toLowerCase();
+            var blob = [p.name, p.partNumber, p.partNo, p.sku, p.barcode, cat, fitsText].filter(Boolean).join(' ').toLowerCase();
             if (blob.indexOf(q) === -1) return false;
           }
           return true;
@@ -3423,29 +3524,27 @@
         });
         if (ui.sort === 'cat_name') groupOrder.sort(function (a, b) { return a.localeCompare(b); });
 
-        var catOptions = ['ALL'].concat(
-          Array.from(new Set(parts.map(window.inferWaynmarPartCategory))).sort()
-        );
+        var catOptions = ['ALL'].concat(window.getWaynmarPartCategories());
 
-        var html = '<section class="ind-card" style="background:#0D141C;color:#F8FAFC;border:1px solid #334155;">' +
-          '<div class="black-carbon" style="padding:10px 12px;border-bottom:3px solid #FFCD11;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<h2 class="font-display" style="margin:0;font-size:14px;color:#FFCD11;">PARTS (' + filtered.length + '/' + parts.length + ')</h2>' +
+        var html = '<section class="ind-card" style="background:#0A0E14;color:#F8FAFC;border:2px solid #FFCD11;border-radius:0;">' +
+          '<div class="black-carbon" style="padding:10px 12px;border-bottom:2px solid #FFCD11;border-radius:0;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<h2 class="font-display" style="margin:0;font-size:14px;color:#FFCD11;letter-spacing:0.06em;">PARTS (' + filtered.length + '/' + parts.length + ')</h2>' +
             '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
-              '<button type="button" data-action="open-part-scanner" class="ind-btn" style="padding:5px 8px;background:#0099B8;color:#FFFFFF;font-size:10px;">SCAN</button>' +
-              '<button type="button" data-action="open-receive-order" class="ind-btn" style="padding:5px 8px;background:#0D141C;color:#FFCD11;border:1px solid #FFCD11;font-size:10px;">RECEIVE</button>' +
-              '<button type="button" data-action="open-add-part" class="ind-btn" style="padding:5px 8px;background:#FFCD11;color:#0D141C;font-size:10px;">+ PART</button>' +
+              '<button type="button" data-action="open-part-scanner" class="ind-btn" style="padding:5px 8px;background:#0099B8;color:#FFFFFF;border-radius:0;font-size:10px;">SCAN</button>' +
+              '<button type="button" data-action="open-receive-order" class="ind-btn" style="padding:5px 8px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;font-size:10px;">RECEIVE</button>' +
+              '<button type="button" data-action="open-add-part" class="ind-btn" style="padding:5px 8px;background:#FFCD11;color:#0A0E14;border-radius:0;font-size:10px;">+ PART</button>' +
             '</div>' +
           '</div>' +
-          '<div style="padding:10px 12px;border-bottom:1px solid #334155;background:#111827;display:flex;flex-direction:column;gap:8px;">' +
+          '<div class="black-carbon" style="padding:10px 12px;border-bottom:1px solid #334155;border-radius:0;display:flex;flex-direction:column;gap:8px;">' +
             '<input type="search" data-wm-part-filter="q" value="' + esc(ui.q || '') + '" placeholder="Search part, barcode, machine..." ' +
-              'style="width:100%;padding:7px 10px;border:1px solid #475569;border-radius:4px;font-size:13px;background:#0D141C;color:#F8FAFC;" />' +
+              'style="width:100%;padding:7px 10px;border:1px solid #475569;border-radius:0;font-size:13px;background:#0A0E14;color:#F8FAFC;" />' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
-              '<select data-wm-part-filter="category" style="padding:6px 8px;border:1px solid #475569;border-radius:4px;font-size:12px;background:#0D141C;color:#F8FAFC;">' +
+              '<select data-wm-part-filter="category" style="padding:6px 8px;border:1px solid #475569;border-radius:0;font-size:12px;background:#0A0E14;color:#F8FAFC;">' +
                 catOptions.map(function (c) {
                   return '<option value="' + esc(c) + '"' + (ui.category === c ? ' selected' : '') + '>' + (c === 'ALL' ? 'All Categories' : esc(c)) + '</option>';
                 }).join('') +
               '</select>' +
-              '<select data-wm-part-filter="machineId" style="padding:6px 8px;border:1px solid #475569;border-radius:4px;font-size:12px;background:#0D141C;color:#F8FAFC;">' +
+              '<select data-wm-part-filter="machineId" style="padding:6px 8px;border:1px solid #475569;border-radius:0;font-size:12px;background:#0A0E14;color:#F8FAFC;">' +
                 '<option value="">All Machines</option>' +
                 machines.map(function (m) {
                   var lbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(' ') || m.name || m.id;
@@ -3454,7 +3553,7 @@
               '</select>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;">' +
-              '<select data-wm-part-filter="sort" style="padding:4px 6px;border:1px solid #475569;border-radius:4px;font-size:11px;background:#0D141C;color:#FFCD11;">' +
+              '<select data-wm-part-filter="sort" style="padding:4px 6px;border:1px solid #FFCD11;border-radius:0;font-size:11px;background:#0A0E14;color:#FFCD11;">' +
                 '<option value="cat_name"' + (ui.sort === 'cat_name' ? ' selected' : '') + '>Sort: Category</option>' +
                 '<option value="name"' + (ui.sort === 'name' ? ' selected' : '') + '>Sort: Name A-Z</option>' +
                 '<option value="stock_asc"' + (ui.sort === 'stock_asc' ? ' selected' : '') + '>Sort: Stock Low-High</option>' +
@@ -3462,8 +3561,8 @@
                 '<option value="barcode"' + (ui.sort === 'barcode' ? ' selected' : '') + '>Sort: Barcode</option>' +
               '</select>' +
               '<div style="display:flex;gap:8px;">' +
-                '<button type="button" data-wm-part-action="expand-cats" style="background:none;border:none;color:#FFCD11;font-weight:700;cursor:pointer;padding:2px 4px;">Expand</button>' +
-                '<button type="button" data-wm-part-action="collapse-cats" style="background:none;border:none;color:#94A3B8;font-weight:700;cursor:pointer;padding:2px 4px;">Collapse</button>' +
+                '<button type="button" data-wm-part-action="expand-cats" style="background:none;border:none;color:#FFCD11;font-weight:700;cursor:pointer;padding:2px 4px;border-radius:0;">Expand</button>' +
+                '<button type="button" data-wm-part-action="collapse-cats" style="background:none;border:none;color:#94A3B8;font-weight:700;cursor:pointer;padding:2px 4px;border-radius:0;">Collapse</button>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -3482,7 +3581,7 @@
                 return m ? (m.fleetNo || m.name || mid) : mid;
               }).filter(Boolean);
               var stockNum = Number(p.stock || 0);
-              return '<div class="ind-subcard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #1E293B;background:#0F172A;">' +
+              return '<div class="ind-subcard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #1E293B;border-radius:0;background:#0A0E14;">' +
                 '<div style="min-width:0;flex:1;">' +
                   '<div style="font-size:13px;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(p.name || 'Unnamed Part') + '</div>' +
                   '<div class="font-mono" style="font-size:10px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
@@ -3491,22 +3590,22 @@
                   '</div>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' +
-                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="-1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#1E293B;color:#F8FAFC;border:1px solid #475569;font-size:13px;">-</button>' +
+                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="-1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#1E293B;color:#F8FAFC;border:1px solid #475569;border-radius:0;font-size:13px;">-</button>' +
                   '<span class="font-mono" style="min-width:22px;text-align:center;font-size:13px;font-weight:700;color:' + (stockNum <= 0 ? '#F87171' : '#FFCD11') + ';">' + stockNum + '</span>' +
-                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#FFCD11;color:#0D141C;font-size:13px;">+</button>' +
+                  '<button type="button" data-action="part-stock" data-id="' + esc(p.id) + '" data-delta="1" class="ind-btn font-mono" style="width:26px;height:28px;padding:0;background:#FFCD11;color:#0A0E14;border-radius:0;font-size:13px;">+</button>' +
                   '<button type="button" data-wm-part-action="search" data-part-id="' + esc(p.id) + '" title="Google search part + assigned machine" aria-label="Search part" ' +
-                    'style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;background:#1E293B;color:#FFCD11;border:1px solid #FFCD11;border-radius:4px;cursor:pointer;padding:0;">' +
+                    'style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;background:#1E293B;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;cursor:pointer;padding:0;">' +
                     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
                   '</button>' +
-                  '<button type="button" data-action="edit-part" data-id="' + esc(p.id) + '" title="Edit" style="background:#1E293B;border:1px solid #475569;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#E2E8F0;cursor:pointer;">Edit</button>' +
-                  '<button type="button" data-action="delete-part" data-id="' + esc(p.id) + '" title="Delete" style="background:#2A1215;border:1px solid #7F1D1D;border-radius:4px;padding:4px 6px;font-size:10px;font-weight:700;color:#FCA5A5;cursor:pointer;">Del</button>' +
+                  '<button type="button" data-wm-part-action="edit" data-part-id="' + esc(p.id) + '" title="Edit" style="background:#1E293B;border:1px solid #475569;border-radius:0;padding:4px 6px;font-size:10px;font-weight:700;color:#E2E8F0;cursor:pointer;">Edit</button>' +
+                  '<button type="button" data-wm-part-action="delete" data-part-id="' + esc(p.id) + '" title="Delete" style="background:#2A1215;border:1px solid #7F1D1D;border-radius:0;padding:4px 6px;font-size:10px;font-weight:700;color:#FCA5A5;cursor:pointer;">Del</button>' +
                 '</div>' +
               '</div>';
             }).join('');
 
-            return '<div style="border:1px solid #334155;border-radius:6px;overflow:hidden;background:#0F172A;">' +
+            return '<div style="border:1px solid #334155;border-radius:0;overflow:hidden;background:#0A0E14;">' +
               '<button type="button" data-wm-part-action="toggle-cat" data-cat-enc="' + encodeURIComponent(cat) + '" ' +
-                'style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1E293B;color:#FFCD11;border:none;border-bottom:1px solid #334155;cursor:pointer;font-size:12px;font-weight:700;">' +
+                'class="black-carbon" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;color:#FFCD11;border:none;border-bottom:1px solid #334155;border-radius:0;cursor:pointer;font-size:12px;font-weight:700;">' +
                 '<span>' + esc(cat) + ' (' + items.length + ')</span>' +
                 '<span class="font-mono">' + (isCollapsed ? '+' : '-') + '</span>' +
               '</button>' +
