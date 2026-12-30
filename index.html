@@ -3255,7 +3255,7 @@
         q: '',
         machineId: '',
         category: 'ALL',
-        sort: 'cat_name',
+        sort: 'machine_name',
         collapsed: {}
       };
 
@@ -3329,22 +3329,32 @@
         return !!document.querySelector('form[data-form="edit-part"], form[data-form="add-part"]');
       };
 
-      window.setWaynmarPartsFilter = function (patch) {
-        window.__partsUiState = Object.assign({}, window.__partsUiState, patch || {});
+      window.refreshWaynmarPartsView = function () {
         if (typeof render === 'function' && !window.waynmarHasOpenSelectOrModal()) {
           render();
-        } else {
-          var host = document.getElementById('parts-tab-host') || document.querySelector('[data-tab-content="parts"]');
-          if (host && typeof buildPartsTab === 'function') host.innerHTML = buildPartsTab();
+          return;
+        }
+        var host = document.getElementById('parts-tab-host');
+        if (host && typeof buildPartsTab === 'function') {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = buildPartsTab();
+          var nextHost = tmp.firstElementChild;
+          if (nextHost) host.replaceWith(nextHost);
         }
       };
 
-      window.toggleWaynmarPartCat = function (catEnc) {
-        var key = decodeURIComponent(String(catEnc || ''));
-        var c = Object.assign({}, window.__partsUiState.collapsed || {});
-        c[key] = !c[key];
-        window.__partsUiState.collapsed = c;
-        if (typeof render === 'function') render();
+      window.setWaynmarPartsFilter = function (patch) {
+        window.__partsUiState = Object.assign({}, window.__partsUiState, patch || {});
+        window.refreshWaynmarPartsView();
+      };
+
+      window.toggleWaynmarMachineGroup = function (groupKey) {
+        var key = String(groupKey || '__UNASSIGNED__');
+        var prev = window.__partsUiState.collapsed || {};
+        var next = Object.assign({}, prev);
+        next[key] = !prev[key];
+        window.__partsUiState.collapsed = next;
+        window.refreshWaynmarPartsView();
       };
 
       window.openWaynmarPartSearchById = function (partId) {
@@ -3403,173 +3413,168 @@
         if (!formEl || formEl.__wmInEnhance) return;
         formEl.__wmInEnhance = true;
         try {
-        if (!formEl) return;
-
-        // Lock modal & form against horizontal overflow
-        var modalBox = formEl.closest('.modal, [data-modal], .ind-card') || formEl.parentElement;
-        [formEl, modalBox].forEach(function (el) {
-          if (!el || !el.style) return;
-          el.style.overflowX = 'hidden';
-          el.style.maxWidth = '100%';
-          el.style.boxSizing = 'border-box';
-        });
-
-        // Remove any previously injected wrapper that caused horizontal scroll
-        formEl.querySelectorAll('[data-wm-cat-row="1"], [data-wm-lookup-row="1"]').forEach(function (n) { n.remove(); });
-
-        var inputs = Array.from(formEl.querySelectorAll('input[type="text"], input:not([type])'));
-        var nameInput = inputs[0] || null;
-        var barcodeInput = formEl.querySelector('input[name*="barcode" i], input[id*="barcode" i], input[placeholder*="barcode" i]') || inputs[1] || null;
-        var anchor = barcodeInput ? (barcodeInput.closest('.form-group, .field, div') || barcodeInput) : formEl.firstElementChild;
-        if (!anchor || !anchor.parentNode) return;
-
-        var cats = window.getWaynmarPartCategories();
-        var currentCat = (partObj && partObj.category) || window.inferWaynmarPartCategory(partObj || {});
-        if (cats.indexOf(currentCat) === -1) cats.push(currentCat);
-        cats.sort(function (a, b) { return a.localeCompare(b); });
-
-        // Row 1: Category select + "+ CAT" (fits strictly inside container width)
-        var catRow = document.createElement('div');
-        catRow.setAttribute('data-wm-cat-row', '1');
-        catRow.style.cssText = 'display:flex;gap:6px;align-items:stretch;margin:8px 0 6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;';
-
-        var sel = document.createElement('select');
-        sel.name = 'category';
-        sel.setAttribute('data-wm-modal-category', '1');
-        sel.style.cssText = 'flex:1 1 auto;min-width:0;width:100%;padding:8px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;font-size:12px;box-sizing:border-box;';
-        var userTouchedCat = !!(partObj && partObj.category);
-        sel.addEventListener('change', function () { userTouchedCat = true; });
-
-        cats.forEach(function (c) {
-          var opt = document.createElement('option');
-          opt.value = c;
-          opt.textContent = c;
-          if (c === currentCat) opt.selected = true;
-          sel.appendChild(opt);
-        });
-
-        if (nameInput) {
-          nameInput.addEventListener('input', function () {
-            if (userTouchedCat) return;
-            var inferred = window.inferWaynmarPartCategory({
-              name: nameInput.value,
-              barcode: barcodeInput ? barcodeInput.value : ''
-            });
-            if (inferred && Array.from(sel.options).some(function (o) { return o.value === inferred; })) {
-              sel.value = inferred;
-            }
+          var modalBox = formEl.closest('.modal, [data-modal], .ind-card') || formEl.parentElement;
+          [formEl, modalBox].forEach(function (el) {
+            if (!el || !el.style) return;
+            el.style.overflowX = 'hidden';
+            el.style.maxWidth = '100%';
+            el.style.boxSizing = 'border-box';
           });
-        }
 
-        var addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.textContent = '+ CAT';
-        addBtn.style.cssText = 'flex:0 0 auto;padding:8px 10px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-sizing:border-box;';
-        addBtn.addEventListener('click', function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          userTouchedCat = true;
-          window.waynmarPromptAddCategory(sel);
-        });
+          formEl.querySelectorAll('[data-wm-cat-row="1"], [data-wm-lookup-row="1"]').forEach(function (n) { n.remove(); });
 
-        catRow.appendChild(sel);
-        catRow.appendChild(addBtn);
+          var inputs = Array.from(formEl.querySelectorAll('input[type="text"], input:not([type])'));
+          var nameInput = inputs[0] || null;
+          var barcodeInput = formEl.querySelector('input[name*="barcode" i], input[id*="barcode" i], input[placeholder*="barcode" i]') || inputs[1] || null;
+          var anchor = barcodeInput ? (barcodeInput.closest('.form-group, .field, div') || barcodeInput) : formEl.firstElementChild;
+          if (!anchor || !anchor.parentNode) return;
 
-        // Row 2: Full-width Google Lookup button (barcode + checked machine)
-        var lookupRow = document.createElement('div');
-        lookupRow.setAttribute('data-wm-lookup-row', '1');
-        lookupRow.style.cssText = 'margin:0 0 8px;width:100%;max-width:100%;box-sizing:border-box;';
+          var cats = window.getWaynmarPartCategories();
+          var currentCat = (partObj && partObj.category) || window.inferWaynmarPartCategory(partObj || {});
+          if (cats.indexOf(currentCat) === -1) cats.push(currentCat);
+          cats.sort(function (a, b) { return a.localeCompare(b); });
 
-        var searchBtn = document.createElement('button');
-        searchBtn.type = 'button';
-        searchBtn.setAttribute('data-wm-modal-search', '1');
-        searchBtn.style.cssText = 'width:100%;padding:8px 10px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;font-weight:700;cursor:pointer;box-sizing:border-box;';
-        searchBtn.innerHTML =
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
-          '<span>GOOGLE SEARCH PART &amp; MACHINE</span>';
-        searchBtn.addEventListener('click', function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          var code = barcodeInput ? String(barcodeInput.value || '').trim() : '';
-          var selectedMachines = window.getWaynmarModalSelectedMachines(formEl);
-          var machineStr = selectedMachines.length
-            ? selectedMachines[0]
-            : (window.__partsUiState && window.__partsUiState.machineId && typeof window.getWaynmarFirstVehicleLabel === 'function'
-                ? window.getWaynmarFirstVehicleLabel({ machineIds: [window.__partsUiState.machineId] })
-                : '');
-          var q = [machineStr, code].filter(Boolean).join(' ').trim();
-          if (!q && nameInput) q = String(nameInput.value || '').trim();
-          if (!q) {
-            alert('Scan or enter a part number/barcode first.');
-            return;
+          var catRow = document.createElement('div');
+          catRow.setAttribute('data-wm-cat-row', '1');
+          catRow.style.cssText = 'display:flex;gap:6px;align-items:stretch;margin:8px 0 6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;';
+
+          var sel = document.createElement('select');
+          sel.name = 'category';
+          sel.setAttribute('data-wm-modal-category', '1');
+          sel.style.cssText = 'flex:1 1 auto;min-width:0;width:100%;padding:8px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;font-size:12px;box-sizing:border-box;';
+          var userTouchedCat = !!(partObj && partObj.category);
+          sel.addEventListener('change', function () { userTouchedCat = true; });
+
+          cats.forEach(function (c) {
+            var opt = document.createElement('option');
+            opt.value = c;
+            opt.textContent = c;
+            if (c === currentCat) opt.selected = true;
+            sel.appendChild(opt);
+          });
+
+          if (nameInput) {
+            nameInput.addEventListener('input', function () {
+              if (userTouchedCat) return;
+              var inferred = window.inferWaynmarPartCategory({
+                name: nameInput.value,
+                barcode: barcodeInput ? barcodeInput.value : ''
+              });
+              if (inferred && Array.from(sel.options).some(function (o) { return o.value === inferred; })) {
+                sel.value = inferred;
+              }
+            });
           }
-          var url = 'https://www.google.com/search?q=' + encodeURIComponent(q);
-          var win = window.open(url, '_blank', 'noopener,noreferrer');
-          if (!win) window.location.href = url;
-        });
 
-        lookupRow.appendChild(searchBtn);
-
-        anchor.parentNode.insertBefore(catRow, anchor.nextSibling);
-        catRow.parentNode.insertBefore(lookupRow, catRow.nextSibling);
-
-        // Save & Scan Next on Add Part form
-        var isAddForm = formEl.getAttribute('data-form') === 'add-part';
-        var submitBtn = formEl.querySelector('button[type="submit"]');
-        if (isAddForm && submitBtn && !formEl.querySelector('[data-wm-save-scan-next="1"]')) {
-          var scanNextBtn = document.createElement('button');
-          scanNextBtn.type = 'button';
-          scanNextBtn.setAttribute('data-wm-save-scan-next', '1');
-          scanNextBtn.textContent = 'SAVE & SCAN NEXT';
-          scanNextBtn.style.cssText = 'width:100%;margin-top:6px;padding:11px 12px;background:#0099B8;color:#FFFFFF;border:2px solid #0A0E14;border-radius:0;font-size:11px;font-weight:700;letter-spacing:0.04em;cursor:pointer;box-sizing:border-box;';
-          scanNextBtn.addEventListener('click', function (ev) {
+          var addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.textContent = '+ CAT';
+          addBtn.style.cssText = 'flex:0 0 auto;padding:8px 10px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-sizing:border-box;';
+          addBtn.addEventListener('click', function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
-            window.__waynmarReopenScannerAfterSave = true;
-            if (typeof formEl.requestSubmit === 'function') {
-              formEl.requestSubmit();
-            } else {
-              submitBtn.click();
-            }
+            userTouchedCat = true;
+            window.waynmarPromptAddCategory(sel);
           });
-          submitBtn.parentNode.insertBefore(scanNextBtn, submitBtn.nextSibling);
-        }
 
-        if (!formEl.getAttribute('data-wm-submit-bound')) {
-          formEl.setAttribute('data-wm-submit-bound', '1');
-          formEl.addEventListener('submit', function () {
-            var partId = formEl.getAttribute('data-part') || (partObj && partObj.id);
-            var chosenCat = sel.value || 'General';
-            window.addWaynmarPartCategory(chosenCat);
-            if (partId && state && Array.isArray(state.parts)) {
-              var target = state.parts.find(function (x) { return String(x.id) === String(partId); });
-              if (target) target.category = chosenCat;
+          catRow.appendChild(sel);
+          catRow.appendChild(addBtn);
+
+          var lookupRow = document.createElement('div');
+          lookupRow.setAttribute('data-wm-lookup-row', '1');
+          lookupRow.style.cssText = 'margin:0 0 8px;width:100%;max-width:100%;box-sizing:border-box;';
+
+          var searchBtn = document.createElement('button');
+          searchBtn.type = 'button';
+          searchBtn.setAttribute('data-wm-modal-search', '1');
+          searchBtn.style.cssText = 'width:100%;padding:8px 10px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;font-weight:700;cursor:pointer;box-sizing:border-box;';
+          searchBtn.innerHTML =
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+            '<span>GOOGLE SEARCH PART &amp; MACHINE</span>';
+          searchBtn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            var code = barcodeInput ? String(barcodeInput.value || '').trim() : '';
+            var selectedMachines = window.getWaynmarModalSelectedMachines(formEl);
+            var machineStr = selectedMachines.length
+              ? selectedMachines[0]
+              : (window.__partsUiState && window.__partsUiState.machineId && typeof window.getWaynmarFirstVehicleLabel === 'function'
+                  ? window.getWaynmarFirstVehicleLabel({ machineIds: [window.__partsUiState.machineId] })
+                  : '');
+            var q = [machineStr, code].filter(Boolean).join(' ').trim();
+            if (!q && nameInput) q = String(nameInput.value || '').trim();
+            if (!q) {
+              alert('Scan or enter a part number/barcode first.');
+              return;
             }
-            window.__waynmarPendingPartCategory = chosenCat;
-            if (window.__waynmarReopenScannerAfterSave) {
-              window.__waynmarReopenScannerAfterSave = false;
-              setTimeout(function () {
-                var scanTrigger = document.querySelector('[data-action="open-part-scanner"]');
-                if (scanTrigger) scanTrigger.click();
-              }, 250);
-            }
-          }, true);
+            var url = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+            var win = window.open(url, '_blank', 'noopener,noreferrer');
+            if (!win) window.location.href = url;
+          });
+          lookupRow.appendChild(searchBtn);
+
+          anchor.parentNode.insertBefore(catRow, anchor.nextSibling);
+          catRow.parentNode.insertBefore(lookupRow, catRow.nextSibling);
+
+          var isAddForm = formEl.getAttribute('data-form') === 'add-part';
+          var submitBtn = formEl.querySelector('button[type="submit"]');
+          if (isAddForm && submitBtn && !formEl.querySelector('[data-wm-save-scan-next="1"]')) {
+            var scanNextBtn = document.createElement('button');
+            scanNextBtn.type = 'button';
+            scanNextBtn.setAttribute('data-wm-save-scan-next', '1');
+            scanNextBtn.textContent = 'SAVE & SCAN NEXT';
+            scanNextBtn.style.cssText = 'width:100%;margin-top:6px;padding:11px 12px;background:#0099B8;color:#FFFFFF;border:2px solid #0A0E14;border-radius:0;font-size:11px;font-weight:700;letter-spacing:0.04em;cursor:pointer;box-sizing:border-box;';
+            scanNextBtn.addEventListener('click', function (ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              window.__waynmarReopenScannerAfterSave = true;
+              if (typeof formEl.requestSubmit === 'function') formEl.requestSubmit();
+              else submitBtn.click();
+            });
+            submitBtn.parentNode.insertBefore(scanNextBtn, submitBtn.nextSibling);
+          }
+
+          if (!formEl.getAttribute('data-wm-submit-bound')) {
+            formEl.setAttribute('data-wm-submit-bound', '1');
+            formEl.addEventListener('submit', function () {
+              var partId = formEl.getAttribute('data-part') || (partObj && partObj.id);
+              var chosenCat = sel.value || 'General';
+              window.addWaynmarPartCategory(chosenCat);
+              if (partId && state && Array.isArray(state.parts)) {
+                var target = state.parts.find(function (x) { return String(x.id) === String(partId); });
+                if (target) target.category = chosenCat;
+              }
+              window.__waynmarPendingPartCategory = chosenCat;
+              if (window.__waynmarReopenScannerAfterSave) {
+                window.__waynmarReopenScannerAfterSave = false;
+                setTimeout(function () {
+                  var scanTrigger = document.querySelector('[data-action="open-part-scanner"]');
+                  if (scanTrigger) scanTrigger.click();
+                }, 250);
+              }
+            }, true);
+          }
+        } finally {
+          formEl.__wmInEnhance = false;
         }
-        } finally { formEl.__wmInEnhance = false; }
       };
 
       if (!window.__waynmarPartsDelegationBound) {
         window.__waynmarPartsDelegationBound = true;
         document.addEventListener('click', function (ev) {
+          var toggleBtn = ev.target && ev.target.closest ? ev.target.closest('[data-wm-group-key]') : null;
+          if (toggleBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.toggleWaynmarMachineGroup(toggleBtn.getAttribute('data-wm-group-key') || '__UNASSIGNED__');
+            return;
+          }
           var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wm-part-action]') : null;
           if (!btn) return;
           var act = btn.getAttribute('data-wm-part-action');
           if (act === 'search') {
             ev.preventDefault(); ev.stopPropagation();
             window.openWaynmarPartSearchById(btn.getAttribute('data-part-id') || '');
-          } else if (act === 'toggle-cat') {
-            ev.preventDefault(); ev.stopPropagation();
-            window.toggleWaynmarPartCat(btn.getAttribute('data-cat-enc') || '');
           } else if (act === 'add-cat-filter') {
             ev.preventDefault(); ev.stopPropagation();
             window.waynmarPromptAddCategory(document.querySelector('select[data-wm-part-filter="category"]'));
@@ -3593,45 +3598,40 @@
             window.__partsUiState.q = el.value;
           }
         }, true);
+      }
 
-        if (!window.__wmPartFormObserver) {
-          var __wmObsTimer = null;
-          window.__wmEnhancingForm = false;
-          window.__wmPartFormObserver = new MutationObserver(function () {
+      if (!window.__wmPartFormObserver) {
+        var __wmObsTimer = null;
+        window.__wmEnhancingForm = false;
+        window.__wmPartFormObserver = new MutationObserver(function () {
+          if (window.__wmEnhancingForm || __wmObsTimer) return;
+          __wmObsTimer = setTimeout(function () {
+            __wmObsTimer = null;
             if (window.__wmEnhancingForm) return;
-            if (__wmObsTimer) return;
-            __wmObsTimer = setTimeout(function () {
-              __wmObsTimer = null;
-              if (window.__wmEnhancingForm) return;
-              window.__wmEnhancingForm = true;
-              try {
-                var editForm = document.querySelector('form[data-form="edit-part"]');
-                if (editForm && !editForm.getAttribute('data-wm-enhanced')) {
-                  var pid = editForm.getAttribute('data-part');
-                  var part = (typeof state !== 'undefined' && state && Array.isArray(state.parts))
-                    ? state.parts.find(function (x) { return String(x.id) === String(pid); })
-                    : null;
-                  if (typeof window.enhanceWaynmarPartForm === 'function') {
-                    window.enhanceWaynmarPartForm(editForm, part);
-                  }
-                  editForm.setAttribute('data-wm-enhanced', '1');
-                }
-                var addForm = document.querySelector('form[data-form="add-part"]');
-                if (addForm && !addForm.getAttribute('data-wm-enhanced')) {
-                  if (typeof window.enhanceWaynmarPartForm === 'function') {
-                    window.enhanceWaynmarPartForm(addForm, null);
-                  }
-                  addForm.setAttribute('data-wm-enhanced', '1');
-                }
-              } finally {
-                setTimeout(function () { window.__wmEnhancingForm = false; }, 120);
+            window.__wmEnhancingForm = true;
+            try {
+              var editForm = document.querySelector('form[data-form="edit-part"]');
+              if (editForm && !editForm.getAttribute('data-wm-enhanced')) {
+                var pid = editForm.getAttribute('data-part');
+                var part = (typeof state !== 'undefined' && state && Array.isArray(state.parts))
+                  ? state.parts.find(function (x) { return String(x.id) === String(pid); })
+                  : null;
+                window.enhanceWaynmarPartForm(editForm, part);
+                editForm.setAttribute('data-wm-enhanced', '1');
               }
-            }, 80);
-          });
-          var obsRoot = document.getElementById('app') || document.body || document.documentElement;
-          if (obsRoot) {
-            window.__wmPartFormObserver.observe(obsRoot, { childList: true, subtree: true });
-          }
+              var addForm = document.querySelector('form[data-form="add-part"]');
+              if (addForm && !addForm.getAttribute('data-wm-enhanced')) {
+                window.enhanceWaynmarPartForm(addForm, null);
+                addForm.setAttribute('data-wm-enhanced', '1');
+              }
+            } finally {
+              setTimeout(function () { window.__wmEnhancingForm = false; }, 120);
+            }
+          }, 80);
+        });
+        var obsRoot = document.getElementById('app') || document.body || document.documentElement;
+        if (obsRoot) {
+          window.__wmPartFormObserver.observe(obsRoot, { childList: true, subtree: true });
         }
       }
 
@@ -3661,24 +3661,51 @@
           return true;
         });
 
-        filtered.sort(function (a, b) {
-          if (ui.sort === 'stock_asc') return (Number(a.stock || 0) - Number(b.stock || 0)) || String(a.name || '').localeCompare(String(b.name || ''));
-          if (ui.sort === 'stock_desc') return (Number(b.stock || 0) - Number(a.stock || 0)) || String(a.name || '').localeCompare(String(b.name || ''));
-          if (ui.sort === 'barcode') return String(a.barcode || '').localeCompare(String(b.barcode || ''));
-          if (ui.sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
-          var ca = window.inferWaynmarPartCategory(a);
-          var cb = window.inferWaynmarPartCategory(b);
-          return ca.localeCompare(cb) || String(a.name || '').localeCompare(String(b.name || ''));
+        var sortParts = function (arr) {
+          return arr.slice().sort(function (a, b) {
+            if (ui.sort === 'stock_asc') return (Number(a.stock || 0) - Number(b.stock || 0)) || String(a.name || '').localeCompare(String(b.name || ''));
+            if (ui.sort === 'stock_desc') return (Number(b.stock || 0) - Number(a.stock || 0)) || String(a.name || '').localeCompare(String(b.name || ''));
+            if (ui.sort === 'barcode') return String(a.barcode || '').localeCompare(String(b.barcode || ''));
+            if (ui.sort === 'category') return window.inferWaynmarPartCategory(a).localeCompare(window.inferWaynmarPartCategory(b)) || String(a.name || '').localeCompare(String(b.name || ''));
+            return String(a.name || '').localeCompare(String(b.name || ''));
+          });
+        };
+
+        // Group parts by each assigned machine on the main page
+        var machineGroups = {};
+        var groupKeys = [];
+        var ensureGroup = function (key, label) {
+          if (!machineGroups[key]) {
+            machineGroups[key] = { key: key, label: label, items: [] };
+            groupKeys.push(key);
+          }
+          return machineGroups[key];
+        };
+
+        machines.forEach(function (m) {
+          if (ui.machineId && String(m.id) !== String(ui.machineId)) return;
+          var lbl = [m.fleetNo, m.make, m.model].filter(Boolean).join(' ') || m.name || String(m.id);
+          ensureGroup('M:' + String(m.id), lbl);
         });
 
-        var groups = {};
-        var groupOrder = [];
         filtered.forEach(function (p) {
-          var cat = window.inferWaynmarPartCategory(p);
-          if (!groups[cat]) { groups[cat] = []; groupOrder.push(cat); }
-          groups[cat].push(p);
+          var mids = Array.isArray(p.machineIds) ? p.machineIds.map(String).filter(Boolean) : [];
+          if (!mids.length) {
+            ensureGroup('__UNASSIGNED__', 'Unassigned').items.push(p);
+          } else {
+            mids.forEach(function (mid) {
+              var m = machineMap[mid];
+              var lbl = m ? ([m.fleetNo, m.make, m.model].filter(Boolean).join(' ') || m.name || mid) : mid;
+              ensureGroup('M:' + mid, lbl).items.push(p);
+            });
+          }
         });
-        if (ui.sort === 'cat_name') groupOrder.sort(function (a, b) { return a.localeCompare(b); });
+
+        // Hide empty machine buckets when filtering by search or category
+        groupKeys = groupKeys.filter(function (k) {
+          if (!q && (!ui.category || ui.category === 'ALL')) return true;
+          return machineGroups[k].items.length > 0;
+        });
 
         var catOptions = ['ALL'].concat(window.getWaynmarPartCategories());
 
@@ -3711,8 +3738,8 @@
                 }).join('') +
               '</select>' +
               '<select data-wm-part-filter="sort" style="min-width:0;padding:6px 8px;border:1px solid #FFCD11;border-radius:0;font-size:12px;background:#0A0E14;color:#FFCD11;">' +
-                '<option value="cat_name"' + (ui.sort === 'cat_name' ? ' selected' : '') + '>Sort: Category</option>' +
-                '<option value="name"' + (ui.sort === 'name' ? ' selected' : '') + '>Sort: Name A-Z</option>' +
+                '<option value="machine_name"' + (ui.sort === 'machine_name' ? ' selected' : '') + '>Sort: Name A-Z</option>' +
+                '<option value="category"' + (ui.sort === 'category' ? ' selected' : '') + '>Sort: Category</option>' +
                 '<option value="stock_asc"' + (ui.sort === 'stock_asc' ? ' selected' : '') + '>Sort: Stock Low-High</option>' +
                 '<option value="stock_desc"' + (ui.sort === 'stock_desc' ? ' selected' : '') + '>Sort: Stock High-Low</option>' +
                 '<option value="barcode"' + (ui.sort === 'barcode' ? ' selected' : '') + '>Sort: Barcode</option>' +
@@ -3721,25 +3748,21 @@
           '</div>' +
           '<div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;">';
 
-        if (filtered.length === 0) {
+        if (!groupKeys.length) {
           html += '<div style="font-size:13px;color:#94A3B8;">No matching parts.</div>';
         } else {
-          html += groupOrder.map(function (cat) {
-            var items = groups[cat];
-            var isCollapsed = !!(ui.collapsed && ui.collapsed[cat]);
+          html += groupKeys.map(function (gk) {
+            var grp = machineGroups[gk];
+            var items = sortParts(grp.items);
+            var isCollapsed = !!(ui.collapsed && ui.collapsed[gk]);
             var rowsHtml = isCollapsed ? '' : items.map(function (p) {
-              var mids = Array.isArray(p.machineIds) ? p.machineIds : [];
-              var fitLabels = mids.map(function (mid) {
-                var m = machineMap[String(mid)];
-                return m ? (m.fleetNo || m.name || mid) : mid;
-              }).filter(Boolean);
+              var cat = window.inferWaynmarPartCategory(p);
               var stockNum = Number(p.stock || 0);
               return '<div class="ind-subcard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #1E293B;border-radius:0;background:#0A0E14;">' +
                 '<div style="min-width:0;flex:1;">' +
                   '<div style="font-size:13px;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(p.name || 'Unnamed Part') + '</div>' +
                   '<div class="font-mono" style="font-size:10px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
-                    (p.barcode ? esc(p.barcode) : 'No barcode') +
-                    ' &middot; ' + (fitLabels.length ? esc(fitLabels.join(', ')) : 'Unassigned') +
+                    (p.barcode ? esc(p.barcode) : 'No barcode') + ' &middot; ' + esc(cat) +
                   '</div>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' +
@@ -3757,9 +3780,9 @@
             }).join('');
 
             return '<div style="border:1px solid #334155;border-radius:0;overflow:hidden;background:#0A0E14;">' +
-              '<button type="button" data-wm-part-action="toggle-cat" data-cat-enc="' + encodeURIComponent(cat) + '" ' +
+              '<button type="button" data-wm-group-key="' + esc(gk) + '" ' +
                 'class="black-carbon" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;color:#FFCD11;border:none;border-bottom:1px solid #334155;border-radius:0;cursor:pointer;font-size:12px;font-weight:700;">' +
-                '<span>' + esc(cat) + ' (' + items.length + ')</span>' +
+                '<span>' + esc(grp.label) + ' (' + items.length + ')</span>' +
                 '<span class="font-mono">' + (isCollapsed ? '+' : '-') + '</span>' +
               '</button>' +
               rowsHtml +
