@@ -3663,6 +3663,15 @@
         }
       }
 
+      window.getWaynmarPartStock = function (p) {
+        if (!p) return 0;
+        var raw = (p.stock !== undefined && p.stock !== null && p.stock !== '') ? p.stock
+                : (p.qty !== undefined && p.qty !== null && p.qty !== '') ? p.qty
+                : (p.quantity !== undefined && p.quantity !== null && p.quantity !== '') ? p.quantity : 0;
+        var n = Number(raw);
+        return Number.isFinite(n) ? n : 0;
+      };
+
       function buildPartsTab() {
         window.normalizeWaynmarPartsState();
         var ui = window.__partsUiState;
@@ -3673,7 +3682,10 @@
         var machineMap = {};
         machines.forEach(function (m) { if (m && m.id != null) machineMap[String(m.id)] = m; });
 
+        var zeroOnly = !!(ui && ui.zeroStockOnly);
         var filtered = parts.filter(function (p) {
+          if (!p || typeof p !== 'object') return false;
+          if (zeroOnly && window.getWaynmarPartStock(p) > 0) return false;
           var mids = Array.isArray(p.machineIds) ? p.machineIds.map(String) : [];
           if (ui.machineId && mids.indexOf(String(ui.machineId)) === -1) return false;
           var cat = window.inferWaynmarPartCategory(p);
@@ -3686,7 +3698,6 @@
             var blob = [p.name, p.partNumber, p.partNo, p.sku, p.barcode, cat, fitsText].filter(Boolean).join(' ').toLowerCase();
             if (blob.indexOf(q) === -1) return false;
           }
-          if (zeroOnly && Number(p.stock || 0) > 0) return false;
           return true;
         });
 
@@ -3733,7 +3744,8 @@
         // Hide empty machine buckets when filtering by search or category
         var zeroOnly = !!(ui && ui.zeroStockOnly);
         groupKeys = groupKeys.filter(function (k) {
-          if (!q && !zeroOnly && (!ui.category || ui.category === 'ALL')) return true;
+          if (zeroOnly) return machineGroups[k].items.length > 0;
+          if (!q && (!ui.category || ui.category === 'ALL')) return true;
           return machineGroups[k].items.length > 0;
         });
 
@@ -3792,7 +3804,7 @@
             var isCollapsed = !!(ui.collapsed && ui.collapsed[gk]);
             var rowsHtml = isCollapsed ? '' : items.map(function (p) {
               var cat = window.inferWaynmarPartCategory(p);
-              var stockNum = Number(p.stock || 0);
+              var stockNum = window.getWaynmarPartStock(p);
               return '<div class="ind-subcard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-top:1px solid #1E293B;border-radius:0;background:#0A0E14;">' +
                 '<div style="min-width:0;flex:1;">' +
                   '<div style="font-size:13px;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(p.name || 'Unnamed Part') + '</div>' +
