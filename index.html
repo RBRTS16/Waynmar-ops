@@ -3590,7 +3590,11 @@
           var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wm-part-action]') : null;
           if (!btn) return;
           var act = btn.getAttribute('data-wm-part-action');
-          if (act === 'expand-all') {
+          if (act === 'toggle-zero-stock') {
+            ev.preventDefault(); ev.stopPropagation();
+            var cur = !!(window.__partsUiState && window.__partsUiState.zeroStockOnly);
+            window.setWaynmarPartsFilter({ zeroStockOnly: !cur });
+          } else if (act === 'expand-all') {
             ev.preventDefault(); ev.stopPropagation();
             window.setWaynmarAllMachineGroups(false);
           } else if (act === 'collapse-all') {
@@ -3727,7 +3731,7 @@
 
         // Hide empty machine buckets when filtering by search or category
         groupKeys = groupKeys.filter(function (k) {
-          if (!q && (!ui.category || ui.category === 'ALL')) return true;
+          if (!q && !zeroOnly && (!ui.category || ui.category === 'ALL')) return true;
           return machineGroups[k].items.length > 0;
         });
 
