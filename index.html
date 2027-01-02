@@ -3878,15 +3878,31 @@
     var url = supplier && supplier.url ? String(supplier.url).trim() : '';
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
     try {
-      if (/Android/i.test(navigator.userAgent || '')) {
-        var noScheme = url.replace(/^https?:\/\//i, '');
-        var intentUrl = 'intent://' + noScheme + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
-        window.location.href = intentUrl;
+      var capBrowser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+      if (capBrowser && typeof capBrowser.open === 'function') {
+        capBrowser.open({ url: url });
         return;
       }
     } catch (e) {}
-    window.open(url, '_blank', 'noopener,noreferrer');
+
+    try {
+      var win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (win) return;
+    } catch (e) {}
+
+    try {
+      var a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      window.location.assign(url);
+    }
   }
 
   function openSupplierModal(existingId) {
