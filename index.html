@@ -3847,7 +3847,11 @@
   window.__partsSubTab = window.__partsSubTab || 'INVENTORY';
 
   function escS(v) {
-    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function ensureSuppliers() {
@@ -3857,6 +3861,55 @@
       if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
     }
     return state.partSuppliers;
+  }
+
+  function openExternalBrowser(url) {
+    try {
+      var capBrowser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+      if (capBrowser && typeof capBrowser.open === 'function') {
+        capBrowser.open({ url: url });
+        return;
+      }
+    } catch (e) {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function openInAppPortal(supplier) {
+    var old = document.getElementById('wm-portal-dock');
+    if (old) old.remove();
+
+    var url = supplier && supplier.url ? String(supplier.url) : '';
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+    var dock = document.createElement('div');
+    dock.id = 'wm-portal-dock';
+    dock.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#0A0E14;display:flex;flex-direction:column;';
+    dock.innerHTML =
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:#0F141B;border-bottom:2px solid #FFCD11;flex-shrink:0;">' +
+        '<button type="button" id="wm-portal-close" style="padding:6px 10px;background:#FFCD11;color:#0A0E14;border:none;border-radius:0;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">&#8592; APP</button>' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-size:12px;font-weight:900;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escS(supplier.name || 'Portal') + '</div>' +
+          '<div style="font-size:9px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escS(url) + '</div>' +
+        '</div>' +
+        '<button type="button" id="wm-portal-reload" style="padding:6px 8px;background:#0A0E14;color:#CBD5E1;border:1px solid #475569;border-radius:0;font-size:10px;font-weight:800;cursor:pointer;">RELOAD</button>' +
+        '<button type="button" id="wm-portal-ext" style="padding:6px 8px;background:#0A0E14;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:800;cursor:pointer;">CHROME</button>' +
+      '</div>' +
+      '<div id="wm-portal-note" style="padding:5px 10px;background:#141B24;color:#CBD5E1;font-size:10px;border-bottom:1px solid #334155;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<span>If a trade portal blocks embedded sign-in, tap CHROME to use saved passwords &amp; 2FA.</span>' +
+      '</div>' +
+      '<iframe id="wm-portal-frame" src="' + escS(url) + '" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="flex:1;width:100%;border:0;background:#FFFFFF;"></iframe>';
+
+    document.body.appendChild(dock);
+
+    var frame = document.getElementById('wm-portal-frame');
+    document.getElementById('wm-portal-close').onclick = function () { dock.remove(); };
+    document.getElementById('wm-portal-reload').onclick = function () {
+      if (frame) frame.src = url;
+    };
+    document.getElementById('wm-portal-ext').onclick = function () {
+      openExternalBrowser(url);
+    };
   }
 
   function openSupplierModal(existingId) {
@@ -3954,7 +4007,7 @@
             '<div style="font-size:10px;color:#94A3B8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escS(meta || s.url) + '</div>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
-            '<button type="button" data-wm-sup-open="' + escS(s.url) + '" style="padding:7px 11px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">OPEN</button>' +
+            '<button type="button" data-wm-sup-open="' + escS(s.id) + '" style="padding:7px 11px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">OPEN</button>' +
             '<button type="button" data-wm-sup-edit="' + escS(s.id) + '" title="Edit / Delete" style="padding:7px 8px;background:#0A0E14;color:#94A3B8;border:1px solid #475569;border-radius:0;font-size:11px;font-weight:900;cursor:pointer;line-height:1;">&#8942;</button>' +
           '</div>' +
         '</div>'
@@ -3966,7 +4019,7 @@
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
           '<div>' +
             '<div style="font-size:13px;font-weight:900;color:#FFCD11;letter-spacing:0.05em;">SUPPLIER PORTALS (' + list.length + ')</div>' +
-            '<div style="font-size:10px;color:#94A3B8;">Opens in browser so trade logins &amp; saved passwords stay signed in.</div>' +
+            '<div style="font-size:10px;color:#94A3B8;">Opens inside an app dock; use CHROME if a portal blocks embedding.</div>' +
           '</div>' +
           '<button type="button" id="wm-sup-add-btn" style="padding:7px 10px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">+ SUPPLIER</button>' +
         '</div>' +
@@ -3978,8 +4031,9 @@
 
     host.querySelectorAll('[data-wm-sup-open]').forEach(function (btn) {
       btn.onclick = function () {
-        var u = btn.getAttribute('data-wm-sup-open');
-        if (u) window.open(u, '_blank', 'noopener,noreferrer');
+        var id = btn.getAttribute('data-wm-sup-open');
+        var found = ensureSuppliers().find(function (s) { return String(s.id) === String(id); });
+        if (found) openInAppPortal(found);
       };
     });
     host.querySelectorAll('[data-wm-sup-edit]').forEach(function (btn) {
