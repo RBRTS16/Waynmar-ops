@@ -4010,7 +4010,7 @@
       var account = String(document.getElementById('wm-sup-acct').value || '').trim();
       var notes = String(document.getElementById('wm-sup-notes').value || '').trim();
       var packageName = String(document.getElementById('wm-sup-pkg').value || '').trim();
-      if (!name || !url) { window.alert('Please enter both a Supplier Name and Portal URL.'); return; }
+      if (!name || (!url && !packageName)) { window.alert('Enter a Supplier Name and either a Portal URL or an Android App Package.'); return; }
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
 
       var arr = ensureSuppliers();
