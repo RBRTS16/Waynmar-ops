@@ -3834,6 +3834,255 @@
         return html;
       }
       /* WAYNMAR_PARTS_UI_END */
+
+/* WAYNMAR_SUPPLIERS_START */
+(function () {
+  var DEFAULT_SUPPLIERS = [
+    { id: 'sup_repco', name: 'Repco Navigator', url: 'https://www.repco.com.au/en/trade', account: '', notes: 'Repco Trade / Navigator' },
+    { id: 'sup_burson', name: 'Burson EzyParts', url: 'https://www.burson.com.au/trade/ezyparts', account: '', notes: 'Burson Auto Parts Trade' },
+    { id: 'sup_sca', name: 'Supercheap Auto Trade', url: 'https://trade.supercheapauto.com.au/', account: '', notes: 'SCA Trade Account' },
+    { id: 'sup_cat', name: 'Cat Parts Portal', url: 'https://parts.cat.com/', account: '', notes: 'Parts.Cat.Com' }
+  ];
+
+  window.__partsSubTab = window.__partsSubTab || 'INVENTORY';
+
+  function escS(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function ensureSuppliers() {
+    if (typeof state === 'undefined' || !state) return DEFAULT_SUPPLIERS.slice();
+    if (!Array.isArray(state.partSuppliers) || state.partSuppliers.length === 0) {
+      state.partSuppliers = DEFAULT_SUPPLIERS.map(function (s) { return Object.assign({}, s); });
+      if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
+    }
+    return state.partSuppliers;
+  }
+
+  function openSupplierModal(existingId) {
+    var old = document.getElementById('wm-supplier-modal');
+    if (old) old.remove();
+
+    var list = ensureSuppliers();
+    var existing = existingId ? list.find(function (s) { return String(s.id) === String(existingId); }) : null;
+
+    var wrap = document.createElement('div');
+    wrap.id = 'wm-supplier-modal';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,8,12,0.86);display:flex;align-items:center;justify-content:center;padding:16px;';
+    wrap.innerHTML =
+      '<div style="width:100%;max-width:420px;background:#0F141B;border:2px solid #FFCD11;border-radius:0;padding:14px;color:#F8FAFC;font-family:inherit;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">' +
+          '<div style="font-size:13px;font-weight:900;letter-spacing:0.06em;color:#FFCD11;">' + (existing ? 'EDIT SUPPLIER PORTAL' : 'ADD SUPPLIER PORTAL') + '</div>' +
+          '<button type="button" id="wm-sup-close" style="background:none;border:1px solid #475569;color:#CBD5E1;padding:3px 8px;border-radius:0;font-size:11px;font-weight:700;cursor:pointer;">X</button>' +
+        '</div>' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">SUPPLIER NAME</label>' +
+        '<input id="wm-sup-name" type="text" value="' + escS(existing ? existing.name : '') + '" placeholder="e.g. NAPA Auto Parts" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">PORTAL URL</label>' +
+        '<input id="wm-sup-url" type="url" value="' + escS(existing ? existing.url : '') + '" placeholder="https://..." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ACCOUNT / LOGIN HINT (OPTIONAL)</label>' +
+        '<input id="wm-sup-acct" type="text" value="' + escS(existing ? existing.account : '') + '" placeholder="e.g. Trade #12345" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">NOTES (OPTIONAL)</label>' +
+        '<input id="wm-sup-notes" type="text" value="' + escS(existing ? existing.notes : '') + '" placeholder="e.g. Rep contact, cut-off time" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:14px;" />' +
+        '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">' +
+          (existing
+            ? '<button type="button" id="wm-sup-delete" style="padding:8px 10px;background:#1F0D0D;color:#FCA5A5;border:1px solid #7F1D1D;border-radius:0;font-size:11px;font-weight:800;cursor:pointer;">DELETE</button>'
+            : '<div></div>') +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" id="wm-sup-cancel" style="padding:8px 12px;background:#0A0E14;color:#CBD5E1;border:1px solid #475569;border-radius:0;font-size:11px;font-weight:700;cursor:pointer;">CANCEL</button>' +
+            '<button type="button" id="wm-sup-save" style="padding:8px 14px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:11px;font-weight:900;cursor:pointer;">SAVE</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    function close() { wrap.remove(); }
+    document.getElementById('wm-sup-close').onclick = close;
+    document.getElementById('wm-sup-cancel').onclick = close;
+    wrap.addEventListener('click', function (ev) { if (ev.target === wrap) close(); });
+
+    var delBtn = document.getElementById('wm-sup-delete');
+    if (delBtn && existing) {
+      delBtn.onclick = function () {
+        if (!window.confirm('Remove "' + existing.name + '" from Suppliers?')) return;
+        state.partSuppliers = ensureSuppliers().filter(function (s) { return String(s.id) !== String(existing.id); });
+        if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
+        close();
+        renderSuppliersView();
+      };
+    }
+
+    document.getElementById('wm-sup-save').onclick = function () {
+      var name = String(document.getElementById('wm-sup-name').value || '').trim();
+      var url = String(document.getElementById('wm-sup-url').value || '').trim();
+      var account = String(document.getElementById('wm-sup-acct').value || '').trim();
+      var notes = String(document.getElementById('wm-sup-notes').value || '').trim();
+      if (!name || !url) { window.alert('Please enter both a Supplier Name and Portal URL.'); return; }
+      if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+      var arr = ensureSuppliers();
+      if (existing) {
+        existing.name = name;
+        existing.url = url;
+        existing.account = account;
+        existing.notes = notes;
+      } else {
+        arr.push({
+          id: 'sup_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+          name: name,
+          url: url,
+          account: account,
+          notes: notes
+        });
+      }
+      state.partSuppliers = arr;
+      if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
+      close();
+      renderSuppliersView();
+    };
+  }
+
+  function renderSuppliersView() {
+    var host = document.getElementById('wm-suppliers-panel');
+    if (!host) return;
+    var list = ensureSuppliers();
+    var cards = list.map(function (s) {
+      var meta = [s.account, s.notes].filter(Boolean).join(' · ');
+      return (
+        '<div style="background:#0F141B;border:1px solid #334155;border-left:3px solid #FFCD11;border-radius:0;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-size:13px;font-weight:900;color:#F8FAFC;letter-spacing:0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escS(s.name) + '</div>' +
+            '<div style="font-size:10px;color:#94A3B8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escS(meta || s.url) + '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            '<button type="button" data-wm-sup-open="' + escS(s.url) + '" style="padding:7px 11px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">OPEN</button>' +
+            '<button type="button" data-wm-sup-edit="' + escS(s.id) + '" title="Edit / Delete" style="padding:7px 8px;background:#0A0E14;color:#94A3B8;border:1px solid #475569;border-radius:0;font-size:11px;font-weight:900;cursor:pointer;line-height:1;">&#8942;</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    host.innerHTML =
+      '<div style="background:#0A0E14;border:1px solid #334155;border-radius:0;padding:12px;margin-top:8px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+          '<div>' +
+            '<div style="font-size:13px;font-weight:900;color:#FFCD11;letter-spacing:0.05em;">SUPPLIER PORTALS (' + list.length + ')</div>' +
+            '<div style="font-size:10px;color:#94A3B8;">Opens in browser so trade logins &amp; saved passwords stay signed in.</div>' +
+          '</div>' +
+          '<button type="button" id="wm-sup-add-btn" style="padding:7px 10px;background:#FFCD11;color:#0A0E14;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap;">+ SUPPLIER</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px;">' + cards + '</div>' +
+      '</div>';
+
+    var addBtn = document.getElementById('wm-sup-add-btn');
+    if (addBtn) addBtn.onclick = function () { openSupplierModal(null); };
+
+    host.querySelectorAll('[data-wm-sup-open]').forEach(function (btn) {
+      btn.onclick = function () {
+        var u = btn.getAttribute('data-wm-sup-open');
+        if (u) window.open(u, '_blank', 'noopener,noreferrer');
+      };
+    });
+    host.querySelectorAll('[data-wm-sup-edit]').forEach(function (btn) {
+      btn.onclick = function () {
+        openSupplierModal(btn.getAttribute('data-wm-sup-edit'));
+      };
+    });
+  }
+
+  function applySubTabUI() {
+    var root = document.getElementById('wm-parts-subtab-bar');
+    if (!root) return;
+    var parent = root.parentElement;
+    if (!parent) return;
+
+    var invBtn = root.querySelector('[data-wm-subtab="INVENTORY"]');
+    var supBtn = root.querySelector('[data-wm-subtab="SUPPLIERS"]');
+    var isSup = window.__partsSubTab === 'SUPPLIERS';
+
+    if (invBtn) {
+      invBtn.style.background = isSup ? '#0A0E14' : '#FFCD11';
+      invBtn.style.color = isSup ? '#CBD5E1' : '#0A0E14';
+      invBtn.style.borderColor = isSup ? '#475569' : '#FFCD11';
+    }
+    if (supBtn) {
+      supBtn.style.background = isSup ? '#FFCD11' : '#0A0E14';
+      supBtn.style.color = isSup ? '#0A0E14' : '#CBD5E1';
+      supBtn.style.borderColor = isSup ? '#FFCD11' : '#475569';
+    }
+
+    var supPanel = document.getElementById('wm-suppliers-panel');
+    if (!supPanel) {
+      supPanel = document.createElement('div');
+      supPanel.id = 'wm-suppliers-panel';
+      root.insertAdjacentElement('afterend', supPanel);
+    }
+
+    Array.prototype.forEach.call(parent.children, function (el) {
+      if (el.id === 'wm-parts-subtab-bar' || el.id === 'wm-suppliers-panel') return;
+      if (isSup) {
+        if (el.dataset.wmPrevDisplay === undefined) el.dataset.wmPrevDisplay = el.style.display || '';
+        el.style.display = 'none';
+      } else if (el.dataset.wmPrevDisplay !== undefined) {
+        el.style.display = el.dataset.wmPrevDisplay;
+      }
+    });
+
+    supPanel.style.display = isSup ? 'block' : 'none';
+    if (isSup) renderSuppliersView();
+  }
+
+  function mountSubTabBar() {
+    var partsHost = document.getElementById('parts-tab-host');
+    if (!partsHost) return;
+    if (partsHost.querySelector('#wm-parts-subtab-bar')) {
+      applySubTabUI();
+      return;
+    }
+
+    var bar = document.createElement('div');
+    bar.id = 'wm-parts-subtab-bar';
+    bar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:8px;border:1px solid #475569;border-radius:0;overflow:hidden;';
+    bar.innerHTML =
+      '<button type="button" data-wm-subtab="INVENTORY" style="padding:8px 10px;border:1px solid #FFCD11;border-radius:0;font-size:11px;font-weight:900;letter-spacing:0.06em;cursor:pointer;background:#FFCD11;color:#0A0E14;">INVENTORY</button>' +
+      '<button type="button" data-wm-subtab="SUPPLIERS" style="padding:8px 10px;border:1px solid #475569;border-radius:0;font-size:11px;font-weight:900;letter-spacing:0.06em;cursor:pointer;background:#0A0E14;color:#CBD5E1;">SUPPLIERS</button>';
+
+    partsHost.insertBefore(bar, partsHost.firstChild);
+
+    bar.querySelectorAll('[data-wm-subtab]').forEach(function (b) {
+      b.onclick = function () {
+        window.__partsSubTab = b.getAttribute('data-wm-subtab') || 'INVENTORY';
+        applySubTabUI();
+      };
+    });
+
+    applySubTabUI();
+  }
+
+  var mountTimer = null;
+  function scheduleMount() {
+    if (mountTimer) return;
+    mountTimer = setTimeout(function () {
+      mountTimer = null;
+      mountSubTabBar();
+    }, 60);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleMount);
+  } else {
+    scheduleMount();
+  }
+
+  var obs = new MutationObserver(function () {
+    var partsHost = document.getElementById('parts-tab-host');
+    if (partsHost && !partsHost.querySelector('#wm-parts-subtab-bar')) {
+      scheduleMount();
+    }
+  });
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+})();
+/* WAYNMAR_SUPPLIERS_END */
+
       function openEditPartModal(partId) {
         var pt = state.parts.find(function (x) { return x.id === partId; });
         if (!pt) { toast('Part not found', 'err'); return; }
