@@ -3875,10 +3875,32 @@
   }
 
   function openInAppPortal(supplier) {
-    var url = supplier && supplier.url ? String(supplier.url).trim() : '';
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!supplier) return;
+    var pkg = supplier.packageName ? String(supplier.packageName).trim() : '';
+    var url = supplier.url ? String(supplier.url).trim() : '';
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
 
+    if (pkg) {
+      try {
+        var plugins = window.Capacitor && window.Capacitor.Plugins;
+        if (plugins && plugins.AppLauncher && typeof plugins.AppLauncher.openApp === 'function') {
+          plugins.AppLauncher.openApp({ packageName: pkg, fallbackUrl: url }).catch(function () {
+            if (url) window.open(url, '_blank', 'noopener,noreferrer');
+          });
+          return;
+        }
+      } catch (e) {}
+
+      try {
+        if (/Android/i.test(navigator.userAgent || '')) {
+          var fallbackParam = url ? ';S.browser_fallback_url=' + encodeURIComponent(url) : '';
+          window.location.href = 'intent://#Intent;package=' + encodeURIComponent(pkg) + fallbackParam + ';end';
+          return;
+        }
+      } catch (e) {}
+    }
+
+    if (!url) return;
     try {
       var capBrowser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
       if (capBrowser && typeof capBrowser.open === 'function') {
@@ -3892,17 +3914,7 @@
       if (win) return;
     } catch (e) {}
 
-    try {
-      var a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (e) {
-      window.location.assign(url);
-    }
+    window.location.assign(url);
   }
 
   function openSupplierModal(existingId) {
@@ -3925,7 +3937,7 @@
         '<input id="wm-sup-name" type="text" value="' + escS(existing ? existing.name : '') + '" placeholder="e.g. NAPA Auto Parts" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
         '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">PORTAL URL</label>' +
         '<input id="wm-sup-url" type="url" value="' + escS(existing ? existing.url : '') + '" placeholder="https://..." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
-        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ACCOUNT / LOGIN HINT (OPTIONAL)</label>' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ANDROID APP PACKAGE (OPTIONAL — e.g. SIS2GO / CAT CENTRAL)</label><input id="wm-sup-pkg" type="text" value="' + escS(existing ? existing.packageName : '') + '" placeholder="com.cat...." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" /><label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ACCOUNT / LOGIN HINT (OPTIONAL)</label>' +
         '<input id="wm-sup-acct" type="text" value="' + escS(existing ? existing.account : '') + '" placeholder="e.g. Trade #12345" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
         '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">NOTES (OPTIONAL)</label>' +
         '<input id="wm-sup-notes" type="text" value="' + escS(existing ? existing.notes : '') + '" placeholder="e.g. Rep contact, cut-off time" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:14px;" />' +
@@ -3962,6 +3974,7 @@
       var url = String(document.getElementById('wm-sup-url').value || '').trim();
       var account = String(document.getElementById('wm-sup-acct').value || '').trim();
       var notes = String(document.getElementById('wm-sup-notes').value || '').trim();
+      var packageName = String(document.getElementById('wm-sup-pkg').value || '').trim();
       if (!name || !url) { window.alert('Please enter both a Supplier Name and Portal URL.'); return; }
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
 
@@ -3971,13 +3984,15 @@
         existing.url = url;
         existing.account = account;
         existing.notes = notes;
+        existing.packageName = packageName;
       } else {
         arr.push({
           id: 'sup_' + Date.now() + '_' + Math.floor(Math.random() * 999),
           name: name,
           url: url,
           account: account,
-          notes: notes
+          notes: notes,
+          packageName: packageName
         });
       }
       state.partSuppliers = arr;
@@ -3992,7 +4007,7 @@
     if (!host) return;
     var list = ensureSuppliers();
     var cards = list.map(function (s) {
-      var meta = [s.account, s.notes].filter(Boolean).join(' · ');
+      var meta = [s.packageName ? 'APP: ' + s.packageName : '', s.account, s.notes].filter(Boolean).join(' · ');
       return (
         '<div style="background:#0F141B;border:1px solid #334155;border-left:3px solid #FFCD11;border-radius:0;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
           '<div style="min-width:0;flex:1;">' +
