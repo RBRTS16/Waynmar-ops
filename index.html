@@ -3937,7 +3937,7 @@
         '<input id="wm-sup-name" type="text" value="' + escS(existing ? existing.name : '') + '" placeholder="e.g. NAPA Auto Parts" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
         '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">PORTAL URL</label>' +
         '<input id="wm-sup-url" type="url" value="' + escS(existing ? existing.url : '') + '" placeholder="https://..." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
-        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ANDROID APP PACKAGE (OPTIONAL — e.g. SIS2GO / CAT CENTRAL)</label><input id="wm-sup-pkg" type="text" value="' + escS(existing ? existing.packageName : '') + '" placeholder="com.cat...." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" /><label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ACCOUNT / LOGIN HINT (OPTIONAL)</label>' +
+        '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ANDROID APP PACKAGE (OPTIONAL — e.g. SIS2GO / CAT CENTRAL)</label><input id="wm-sup-pkg" type="text" value="' + escS(existing ? existing.packageName : '') + '" placeholder="com.cat...." style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" /><label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">ACCOUNT / LOGIN HINT (OPTIONAL)</label>' + '<div style="display:flex;gap:6px;margin:-4px 0 10px 0;">' + '<button type="button" id="wm-sup-pick-app" style="flex:1;padding:6px 8px;background:#141B24;color:#FFCD11;border:1px solid #FFCD11;border-radius:0;font-size:10px;font-weight:800;cursor:pointer;">PICK INSTALLED APP</button>' + '</div>' + '<select id="wm-sup-app-select" style="display:none;width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #FFCD11;border-radius:0;color:#F8FAFC;padding:8px;font-size:12px;margin:-4px 0 10px 0;"></select>' +
         '<input id="wm-sup-acct" type="text" value="' + escS(existing ? existing.account : '') + '" placeholder="e.g. Trade #12345" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:10px;" />' +
         '<label style="display:block;font-size:10px;font-weight:700;color:#94A3B8;margin-bottom:4px;">NOTES (OPTIONAL)</label>' +
         '<input id="wm-sup-notes" type="text" value="' + escS(existing ? existing.notes : '') + '" placeholder="e.g. Rep contact, cut-off time" style="width:100%;box-sizing:border-box;background:#0A0E14;border:1px solid #475569;border-radius:0;color:#F8FAFC;padding:8px 10px;font-size:13px;margin-bottom:14px;" />' +
@@ -3955,6 +3955,41 @@
 
     function close() { wrap.remove(); }
     document.getElementById('wm-sup-close').onclick = close;
+    var pickBtn = document.getElementById('wm-sup-pick-app');
+    var appSel = document.getElementById('wm-sup-app-select');
+    if (pickBtn && appSel) {
+      pickBtn.onclick = function () {
+        var plugins = window.Capacitor && window.Capacitor.Plugins;
+        if (!plugins || !plugins.AppLauncher || typeof plugins.AppLauncher.listApps !== 'function') {
+          window.alert('Installed app picker requires the updated Android APK.');
+          return;
+        }
+        pickBtn.textContent = 'LOADING APPS...';
+        plugins.AppLauncher.listApps().then(function (res) {
+          var apps = (res && Array.isArray(res.apps)) ? res.apps : [];
+          if (!apps.length) {
+            pickBtn.textContent = 'PICK INSTALLED APP';
+            window.alert('No launchable apps returned.');
+            return;
+          }
+          appSel.innerHTML = '<option value="">-- Select an app --</option>' + apps.map(function (a) {
+            return '<option value="' + escS(a.packageName) + '" data-name="' + escS(a.name) + '">' + escS(a.name) + ' (' + escS(a.packageName) + ')</option>';
+          }).join('');
+          appSel.style.display = 'block';
+          pickBtn.textContent = 'PICK INSTALLED APP';
+        }).catch(function (err) {
+          pickBtn.textContent = 'PICK INSTALLED APP';
+          window.alert('Could not load apps: ' + (err && err.message ? err.message : err));
+        });
+      };
+      appSel.onchange = function () {
+        var opt = appSel.options[appSel.selectedIndex];
+        if (!opt || !opt.value) return;
+        document.getElementById('wm-sup-pkg').value = opt.value;
+        var nameEl = document.getElementById('wm-sup-name');
+        if (nameEl && !nameEl.value.trim()) nameEl.value = opt.getAttribute('data-name') || '';
+      };
+    }
     document.getElementById('wm-sup-cancel').onclick = close;
     wrap.addEventListener('click', function (ev) { if (ev.target === wrap) close(); });
 
